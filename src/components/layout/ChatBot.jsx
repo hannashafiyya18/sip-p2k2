@@ -184,15 +184,16 @@ Jawablah dengan bahasa Indonesia yang santun, profesional, ramah, dan ringkas. J
   return (
     <>
       {/* FLOATING TOGGLE BUTTON */}
+      {/* Di atas bilah "Simpan sesi" tab Input agar tidak menutupi tombolnya */}
       {!isOpen && (
-        <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[60]">
-          <span className="absolute inset-0 rounded-full bg-blue-500/30 animate-ping opacity-75"></span>
+        <div className="fixed bottom-[160px] right-4 md:bottom-28 md:right-8 z-[60]">
           <button
             onClick={() => setIsOpen(true)}
-            className="relative bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white p-4 rounded-full shadow-2xl hover:scale-105 active:scale-95 transition-all duration-300 flex items-center justify-center border border-blue-500/20"
+            aria-label="Tanya Asisten AI"
+            className="relative w-[52px] h-[52px] bg-dongker-600 hover:bg-dongker-700 dark:bg-dongker-300 dark:text-dongker-950 text-white rounded-2xl shadow-[0_6px_16px_-6px_rgba(17,23,38,0.45)] active:scale-95 transition flex items-center justify-center"
             title="Tanya Asisten AI"
           >
-            <Sparkles size={24} className="animate-pulse" />
+            <Sparkles size={22} />
           </button>
         </div>
       )}
@@ -202,7 +203,7 @@ Jawablah dengan bahasa Indonesia yang santun, profesional, ramah, dan ringkas. J
         <div className="fixed inset-x-0 bottom-0 top-16 md:inset-auto md:bottom-24 md:right-6 md:w-96 md:h-[520px] bg-white dark:bg-gray-900 rounded-t-2xl md:rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 z-[70] flex flex-col overflow-hidden animate-in slide-in-from-bottom-5 duration-300">
           
           {/* HEADER */}
-          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-4 text-white flex justify-between items-center shadow-md shrink-0">
+          <div className="bg-dongker-600 p-4 text-white flex justify-between items-center shadow-md shrink-0">
             <div className="flex items-center gap-2.5">
               <div className="bg-white/20 p-2 rounded-xl backdrop-blur-sm relative">
                 <Bot size={18} className="text-white" />
@@ -212,7 +213,7 @@ Jawablah dengan bahasa Indonesia yang santun, profesional, ramah, dan ringkas. J
                 <h3 className="font-bold text-sm leading-tight flex items-center gap-1">
                   Asisten AI SIP-P2K2 <Sparkles size={12} className="text-yellow-300 fill-yellow-300" />
                 </h3>
-                <p className="text-[10px] opacity-75">Tanya data & perintah suara absensi</p>
+                <p className="text-xs opacity-75">Tanya data & perintah suara absensi</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5">
@@ -240,7 +241,7 @@ Jawablah dengan bahasa Indonesia yang santun, profesional, ramah, dan ringkas. J
                   <div className={`p-3 rounded-2xl text-xs leading-relaxed shadow-sm ${msg.sender === 'user' ? 'bg-indigo-600 text-white rounded-tr-none' : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-100 dark:border-gray-800 rounded-tl-none'}`}>
                     {renderMessageText(msg.text)}
                   </div>
-                  <span className={`block text-[9px] text-gray-400 dark:text-gray-500 mt-1 ${msg.sender === 'user' ? 'text-right' : ''}`}>
+                  <span className={`block text-xs text-gray-400 dark:text-gray-500 mt-1 ${msg.sender === 'user' ? 'text-right' : ''}`}>
                     {msg.time}
                   </span>
                 </div>
@@ -264,7 +265,7 @@ Jawablah dengan bahasa Indonesia yang santun, profesional, ramah, dan ringkas. J
           {/* SUGGESTIONS */}
           {messages.length === 1 && !isLoading && (
             <div className="p-3 bg-gray-50 dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 shrink-0">
-              <p className="text-[10px] text-gray-400 font-bold mb-2 uppercase tracking-wider">Pertanyaan Cepat:</p>
+              <p className="text-xs text-gray-400 font-bold mb-2 uppercase tracking-wider">Pertanyaan Cepat:</p>
               <div className="flex flex-wrap gap-2">
                 {quickSuggestions.map((sug, i) => (
                   <button
