@@ -3,7 +3,7 @@ import {
   CheckCircle, Loader2, Eye, X, FileText, Plus, RefreshCw,
   History, CheckCheck, Save, Search, Check, Minus, AlertTriangle,
   Camera, Image as ImageIcon, HelpCircle, ScanLine, Copy, Download, FileSpreadsheet,
-  ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX
+  ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX, UserCheck
 } from 'lucide-react';
 
 // --- IMPORT FIREBASE ---
@@ -26,23 +26,21 @@ import JurnalTab from './components/tabs/JurnalTab';
 import HistoryTab from './components/tabs/HistoryTab';
 import GraduasiTab from './components/tabs/GraduasiTab';
 import ChatBot from './components/layout/ChatBot';
+import SideRail from './components/layout/SideRail';
+import DateBlock from './components/ui/DateBlock';
 
 import { parseAgentCommand, matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, matchMateri } from './services/aiAgent';
 import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, unduhDataUrl, bacaIdsSukses, namaKegiatanSIKS, buildUraianSIKS, padatkanUraianSiks, PEMATERI_JABATAN_DEFAULT, INSTANSI_DEFAULT, INSTANSI_CEPAT } from './utils/siksGenerator';
 
 // --- KOMPONEN BANTUAN UI ---
 const renderComponentBadges = (comps, isCompact) => {
-    if (!comps) return null; const badges = [];
-    if (comps.sd) badges.push({ label: `${comps.sd} SD`, color: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' });
-    if (comps.smp) badges.push({ label: `${comps.smp} SMP`, color: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300' });
-    if (comps.sma) badges.push({ label: `${comps.sma} SMA`, color: 'bg-violet-100 text-violet-700 dark:bg-violet-900 dark:text-violet-300' });
-    if (comps.hamil) badges.push({ label: `${comps.hamil} Bumil`, color: 'bg-pink-100 text-pink-700 dark:bg-pink-900 dark:text-pink-300' });
-    if (comps.balita) badges.push({ label: `${comps.balita} Balita`, color: 'bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-300' });
-    if (comps.disabilitas) badges.push({ label: `${comps.disabilitas} Disab`, color: 'bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300' });
-    if (comps.lansia) badges.push({ label: `${comps.lansia} Lansia`, color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300' });
-    if (badges.length === 0) return null; 
-    const sizeClass = isCompact ? 'text-[9px] px-1 py-0' : 'text-[10px] px-2 py-0.5';
-    return badges.map((b, i) => <span key={i} className={`${sizeClass} rounded-full ${b.color} font-bold tracking-tight border border-current/10`}>{b.label}</span>);
+    if (!comps) return null;
+    // Komponen tampil netral: warna di app ini hanya untuk status kehadiran.
+    const order = [['sd', 'SD'], ['smp', 'SMP'], ['sma', 'SMA'], ['hamil', 'Bumil'], ['balita', 'Balita'], ['disabilitas', 'Disabilitas'], ['lansia', 'Lansia']];
+    const badges = order.filter(([k]) => comps[k]).map(([k, l]) => `${comps[k]} ${l}`);
+    if (badges.length === 0) return null;
+    const sizeClass = isCompact ? 'text-[11px] px-1.5 py-px' : 'text-xs px-2 py-0.5';
+    return badges.map((b, i) => <span key={i} className={`${sizeClass} rounded-md bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 font-semibold`}>{b}</span>);
 };
 
 // --- MAIN COMPONENT ---
@@ -280,13 +278,14 @@ export default function App() {
     const now = new Date();
     const belumWaktunya = (m) => year > now.getFullYear() || (year === now.getFullYear() && m > now.getMonth());
 
+    // Ringkasan per bulan — dipakai kalender 12 bulan di kepala Riwayat (kedua mode).
+    const perBulan = Array.from({ length: 12 }, (_, m) => ({
+      bulan: m,
+      jumlah: new Set(sesiTahunIni.filter(h => new Date(h.date).getMonth() === m).map(h => h.groupName)).size,
+      belumWaktunya: belumWaktunya(m),
+    }));
     if (historyFilterMonth === 'all') {
-      // "Semua Bulan": istilah "belum" jadi rancu, jadi tampilkan ringkasan per bulan.
-      const perBulan = Array.from({ length: 12 }, (_, m) => ({
-        bulan: m,
-        jumlah: new Set(sesiTahunIni.filter(h => new Date(h.date).getMonth() === m).map(h => h.groupName)).size,
-        belumWaktunya: belumWaktunya(m),
-      }));
+      // "Semua Bulan": istilah "belum" jadi rancu, jadi cukup ringkasan per bulan.
       return { mode: 'tahun', total: allGroups.length, perBulan, year };
     }
 
@@ -300,6 +299,7 @@ export default function App() {
     }
     return {
       mode: 'bulan',
+      perBulan,
       bulan,
       year,
       total: allGroups.length,
@@ -1396,14 +1396,14 @@ export default function App() {
 
   const themeClass = viewSettings.theme === 'dark' ? 'dark' : '';
   const bgColor = 'bg-gray-50 dark:bg-gray-950';
-  const cardColor = 'bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800';
-  const textColor = 'text-gray-800 dark:text-gray-100';
+  const cardColor = 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800';
+  const textColor = 'text-gray-900 dark:text-gray-50';
   const subText = 'text-gray-500 dark:text-gray-400';
   const isCompact = viewSettings.density === 'compact';
   const cardPadding = isCompact ? 'p-2' : 'p-4';
   const cardGap = isCompact ? 'gap-2' : 'gap-4';
   const textSizeBase = isCompact ? 'text-sm' : 'text-base';
-  const textSizeSub = isCompact ? 'text-[10px]' : 'text-xs';
+  const textSizeSub = isCompact ? 'text-xs' : 'text-xs';
 
   // Modal & toast dipakai di layar utama maupun layar penyelamatan sesi Tamu.
   const toastNode = toast.show && (() => {
@@ -1429,7 +1429,7 @@ export default function App() {
               <h3 className="font-bold text-lg mb-2 dark:text-white">{modal.title}</h3><p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{modal.message}</p>
               <div className="flex gap-3">
                   <button onClick={closeModal} className="flex-1 py-3 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-[0.98] transition">Batal</button>
-                  {modal.type === 'confirm' && (<button onClick={() => { modal.onConfirm(); closeModal(); }} className={`flex-1 py-3 rounded-xl font-bold text-white shadow-lg active:scale-[0.98] transition ${modal.variant === 'primary' ? 'bg-blue-600 shadow-blue-600/20 hover:bg-blue-700' : 'bg-red-600 shadow-red-600/20 hover:bg-red-700'}`}>Ya, Lanjutkan</button>)}
+                  {modal.type === 'confirm' && (<button onClick={() => { modal.onConfirm(); closeModal(); }} className={`flex-1 py-3 rounded-xl font-bold text-white shadow-lg active:scale-[0.98] transition ${modal.variant === 'primary' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-red-600 hover:bg-red-700'}`}>Ya, Lanjutkan</button>)}
               </div>
           </div>
       </div>
@@ -1452,18 +1452,18 @@ export default function App() {
           </div>
 
           <div className="grid grid-cols-3 gap-2 mb-4">
-            <div className={`rounded-xl px-3 py-2 text-center ${exs.statHadir ? 'bg-green-50 dark:bg-green-900/20' : 'bg-gray-50 dark:bg-gray-800/60'}`}><p className="text-[10px] font-bold text-gray-400 uppercase">Hadir</p><p className="text-sm font-extrabold text-green-600 dark:text-green-400">{exs.statHadir}</p></div>
-            <div className={`rounded-xl px-3 py-2 text-center ${exs.statSakit ? 'bg-amber-50 dark:bg-amber-900/20' : 'bg-gray-50 dark:bg-gray-800/60'}`}><p className="text-[10px] font-bold text-gray-400 uppercase">Sakit</p><p className="text-sm font-extrabold text-amber-600 dark:text-amber-400">{exs.statSakit}</p></div>
-            <div className={`rounded-xl px-3 py-2 text-center ${exs.statAlfa ? 'bg-red-50 dark:bg-red-900/20' : 'bg-gray-50 dark:bg-gray-800/60'}`}><p className="text-[10px] font-bold text-gray-400 uppercase">Alfa</p><p className="text-sm font-extrabold text-red-600 dark:text-red-400">{exs.statAlfa}</p></div>
+            <div className={`rounded-xl px-3 py-2 text-center ${exs.statHadir ? 'bg-green-50 dark:bg-green-900/20' : 'bg-gray-50 dark:bg-gray-800/60'}`}><p className="text-xs font-bold text-gray-400 uppercase">Hadir</p><p className="text-sm font-extrabold text-green-600 dark:text-green-400">{exs.statHadir}</p></div>
+            <div className={`rounded-xl px-3 py-2 text-center ${exs.statSakit ? 'bg-amber-50 dark:bg-amber-900/20' : 'bg-gray-50 dark:bg-gray-800/60'}`}><p className="text-xs font-bold text-gray-400 uppercase">Sakit</p><p className="text-sm font-extrabold text-amber-600 dark:text-amber-400">{exs.statSakit}</p></div>
+            <div className={`rounded-xl px-3 py-2 text-center ${exs.statAlfa ? 'bg-red-50 dark:bg-red-900/20' : 'bg-gray-50 dark:bg-gray-800/60'}`}><p className="text-xs font-bold text-gray-400 uppercase">Alfa</p><p className="text-sm font-extrabold text-red-600 dark:text-red-400">{exs.statAlfa}</p></div>
           </div>
 
           <div className="space-y-4">
             <div>
               <label className={lbl}>Nama Kegiatan <span className="text-red-500">*</span> <span className="font-semibold text-gray-400">({(exportSiksForm.nama || "").length}/100)</span>
-                <button type="button" onClick={() => setExportField('nama', namaKegiatanSIKS(exportSiks))} className="ml-2 text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline">pakai nama baku</button>
+                <button type="button" onClick={() => setExportField('nama', namaKegiatanSIKS(exportSiks))} className="ml-2 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline">pakai nama baku</button>
               </label>
               <input type="text" value={exportSiksForm.nama || ""} maxLength={100} onChange={(e) => setExportField('nama', e.target.value)} className={inp} placeholder="P2K2 <KELOMPOK> - <modul>..." />
-              <p className="text-[10px] text-gray-400 mt-1">SIKS-NG menolak nama lebih dari 100 karakter. Baku: <b>P2K2 {exportSiks.groupName} - modul</b> (klik "pakai nama baku" untuk mengembalikan).</p>
+              <p className="text-xs text-gray-400 mt-1">SIKS-NG menolak nama lebih dari 100 karakter. Baku: <b>P2K2 {exportSiks.groupName} - modul</b> (klik "pakai nama baku" untuk mengembalikan).</p>
             </div>
 
             <div>
@@ -1471,7 +1471,7 @@ export default function App() {
               <select value={exportSiksForm.materiSiks || ""} onChange={(e) => setExportField('materiSiks', e.target.value)} className={`${inp} ${exportSiksForm.materiSiks && exportSiksForm.materiSiks.length > 60 ? 'text-[11px] leading-snug' : ''}`}>
                 {SIKS_MATERI.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
-              <p className="text-[10px] text-gray-400 mt-1">Default ditebak dari materi sesi ("{String(exportSiks.materi || '').slice(0, 60)}{String(exportSiks.materi || '').length > 60 ? '…' : ''}") — bisa diganti.</p>
+              <p className="text-xs text-gray-400 mt-1">Default ditebak dari materi sesi ("{String(exportSiks.materi || '').slice(0, 60)}{String(exportSiks.materi || '').length > 60 ? '…' : ''}") — bisa diganti.</p>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1489,7 +1489,7 @@ export default function App() {
               <div className="flex items-center justify-between gap-2 mb-2">
                 <label className="text-xs font-bold text-gray-400 block">Pemateri</label>
                 {(tambahPemateri || exportSiksForm.pemateri2Nama || exportSiksForm.pemateri3Nama) ? null : (
-                  <button type="button" onClick={() => setTambahPemateri(true)} className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline">+ tambah pemateri 2/3</button>
+                  <button type="button" onClick={() => setTambahPemateri(true)} className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline">+ tambah pemateri 2/3</button>
                 )}
               </div>
               {[1, 2, 3].map((n) => {
@@ -1506,19 +1506,19 @@ export default function App() {
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 mt-2">
                       {INSTANSI_CEPAT.map((v) => (
-                        <button key={v} type="button" onClick={() => { setExportField(kIns, v); showToast(`Instansi pemateri ${n}: ${v}`); }} className="text-[10px] font-bold px-2 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 hover:bg-blue-100">{v}</button>
+                        <button key={v} type="button" onClick={() => { setExportField(kIns, v); showToast(`Instansi pemateri ${n}: ${v}`); }} className="text-xs font-bold px-2 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 hover:bg-blue-100">{v}</button>
                       ))}
                       {n === 1 && (
-                        <button type="button" onClick={() => { setExportField(kNama, currentConfig.pendamping || DEFAULT_CONFIG.pendamping || ''); setExportField(kJab, PEMATERI_JABATAN_DEFAULT); setExportField(kIns, INSTANSI_DEFAULT); showToast('Pemateri 1 dikembalikan ke data saya (nama pendamping + instansi).'); }} className="text-[10px] font-bold px-2 py-1 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200">↺ pakai data saya</button>
+                        <button type="button" onClick={() => { setExportField(kNama, currentConfig.pendamping || DEFAULT_CONFIG.pendamping || ''); setExportField(kJab, PEMATERI_JABATAN_DEFAULT); setExportField(kIns, INSTANSI_DEFAULT); showToast('Pemateri 1 dikembalikan ke data saya (nama pendamping + instansi).'); }} className="text-xs font-bold px-2 py-1 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200">↺ pakai data saya</button>
                       )}
                     </div>
                   </div>
                 );
               })}
               {tambahPemateri && (
-                <button type="button" onClick={() => { setTambahPemateri(false); setExportSiksForm((prev) => (prev ? { ...prev, pemateri2Nama: '', pemateri2Jabatan: '', pemateri2Instansi: '', pemateri3Nama: '', pemateri3Jabatan: '', pemateri3Instansi: '' } : prev)); }} className="text-[10px] font-bold text-gray-400 hover:underline mt-2">- sembunyikan &amp; kosongkan pemateri 2/3</button>
+                <button type="button" onClick={() => { setTambahPemateri(false); setExportSiksForm((prev) => (prev ? { ...prev, pemateri2Nama: '', pemateri2Jabatan: '', pemateri2Instansi: '', pemateri3Nama: '', pemateri3Jabatan: '', pemateri3Instansi: '' } : prev)); }} className="text-xs font-bold text-gray-400 hover:underline mt-2">- sembunyikan &amp; kosongkan pemateri 2/3</button>
               )}
-              <p className="text-[10px] text-gray-400 mt-2 leading-relaxed"><b>Nama Pemateri</b> = nama orang &middot; <b>Instansi</b> = lembaga induk (contoh: {INSTANSI_DEFAULT}) — inilah yang tercetak di laporan SIKS sebagai baris <b>"Jabatan / Instansi"</b>. <b>Jabatan</b> tidak dicetak di baris itu, tapi tetap disebut di rangkuman ("... dipandu oleh {'<nama> (<jabatan>)'} dari {'<lembaga>'}"). Slot 2–3 hanya bila ada pemateri tambahan (mis. Penyuluh Agama KUA).</p>
+              <p className="text-xs text-gray-400 mt-2 leading-relaxed"><b>Nama Pemateri</b> = nama orang &middot; <b>Instansi</b> = lembaga induk (contoh: {INSTANSI_DEFAULT}) — inilah yang tercetak di laporan SIKS sebagai baris <b>"Jabatan / Instansi"</b>. <b>Jabatan</b> tidak dicetak di baris itu, tapi tetap disebut di rangkuman ("... dipandu oleh {'<nama> (<jabatan>)'} dari {'<lembaga>'}"). Slot 2–3 hanya bila ada pemateri tambahan (mis. Penyuluh Agama KUA).</p>
             </div>
 
             <div>
@@ -1539,7 +1539,7 @@ export default function App() {
               )}
               <div className="flex flex-wrap items-center gap-1.5 mt-2">
                 {[['proses', 'Proses'], ['materi', 'Materi'], ['partisipasi', 'Partisipasi'], ['hasil', 'Hasil'], ['kendala', 'Kendala & TL']].map(([kb, label]) => (
-                  <span key={kb} title={exs.aspekUraian[kb] ? 'sudah disebut' : 'belum disebut'} className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${exs.aspekUraian[kb] ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-400 dark:bg-gray-700 dark:text-gray-400'}`}>{exs.aspekUraian[kb] ? '✓' : '○'} {label}</span>
+                  <span key={kb} title={exs.aspekUraian[kb] ? 'sudah disebut' : 'belum disebut'} className={`text-xs font-bold px-2 py-0.5 rounded-full ${exs.aspekUraian[kb] ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-400 dark:bg-gray-700 dark:text-gray-400'}`}>{exs.aspekUraian[kb] ? '✓' : '○'} {label}</span>
                 ))}
               </div>
               <div className="flex flex-wrap items-center gap-3 mt-2">
@@ -1549,7 +1549,7 @@ export default function App() {
                   sebut nama KPM yang tidak hadir
                 </label>
               </div>
-              <p className="text-[10px] text-gray-400 mt-1">"Susun ulang" menimpa isi uraian. Kalimat Hasil/Kendala/Tindak lanjut disusun dari data presensi sesi ini — silakan sesuaikan dengan kondisi nyata sebelum export.</p>
+              <p className="text-xs text-gray-400 mt-1">"Susun ulang" menimpa isi uraian. Kalimat Hasil/Kendala/Tindak lanjut disusun dari data presensi sesi ini — silakan sesuaikan dengan kondisi nyata sebelum export.</p>
             </div>
 
             <div className="rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40 px-3.5 py-2.5 text-[11px] leading-relaxed text-blue-700 dark:text-blue-300">
@@ -1566,7 +1566,7 @@ export default function App() {
 
           <div className="flex gap-3 mt-6">
             <button onClick={closeExportSiks} className="flex-1 py-3.5 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition text-sm">Batal</button>
-            <button onClick={doExportSiks} disabled={exs.masalah.length > 0} className="flex-[2] py-3.5 rounded-xl font-bold bg-blue-600 text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+            <button onClick={doExportSiks} disabled={exs.masalah.length > 0} className="flex-[2] py-3.5 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
               <Download size={16}/> Unduh Berkas SIKS ({exportSiks.fotoKegiatan ? 3 : 2} file)
             </button>
           </div>
@@ -1578,32 +1578,34 @@ export default function App() {
   const kartuLayar = "w-full max-w-sm bg-white dark:bg-gray-900 rounded-3xl shadow-xl border border-gray-100 dark:border-gray-800 p-7 text-center";
 
   // Belum ada sesi: aplikasi mensyaratkan akun Google agar data tersinkron antar perangkat.
-  // Layar hero: latar navy + aurora (blob cahaya melayang perlahan), kartu login kaca.
-  if (auth && !user) return (
-    <div className="min-h-screen font-sans hero-bg relative overflow-hidden flex items-center justify-center p-5">
-      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-        <span className="hero-blob hero-blob-1"></span>
-        <span className="hero-blob hero-blob-2"></span>
-        <span className="hero-blob hero-blob-3"></span>
-        <span className="hero-blob hero-blob-4"></span>
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 40%, rgba(6,9,20,.55) 100%)' }} />
-      </div>
-      <div className="relative w-full max-w-sm rounded-3xl border border-white/15 bg-white/[0.07] backdrop-blur-2xl p-7 text-center shadow-2xl shadow-black/50">
-        <div className="relative w-14 h-14 mx-auto rounded-2xl flex items-center justify-center text-white bg-gradient-to-tr from-blue-600 to-indigo-500 shadow-lg shadow-blue-600/40">
-          <span className="hero-ring" aria-hidden="true"></span>
-          <FileText size={26} strokeWidth={2.5} />
+  // Layar masuk: pita dongker penuh + blok tanggal hari ini (tanda tangan Kalender Kerja).
+  if (auth && !user) {
+    const now = new Date();
+    return (
+    <div className="min-h-screen font-sans bg-dongker-600 text-white flex flex-col">
+      <div className="flex-1 w-full max-w-md mx-auto px-7 pt-16 flex flex-col gap-7">
+        <DateBlock size="lg" day={String(now.getDate()).padStart(2, '0')} label={now.toLocaleDateString('id-ID', { month: 'long' })} onDark className="w-24" />
+        <div>
+          <h1 className="font-extrabold text-[44px] leading-none tracking-tight">SIP-P2K2</h1>
+          <p className="text-base text-dongker-200 mt-3 leading-relaxed">Absen, catatan, dan laporan P2K2 untuk Pendamping PKH Kecamatan Mlati — dari balai warga sampai berkas dinas.</p>
         </div>
-        <h1 className="font-bold text-2xl mt-4 tracking-tight text-white">SIP-P2K2</h1>
-        <p className="text-xs font-bold text-blue-300 mt-1 tracking-wide">Pendamping PKH</p>
-        <p className="text-sm text-white/70 mt-4 leading-relaxed">Login dengan akun Google Anda. Data tersimpan di akun tersebut dan otomatis tersinkron antara HP dan laptop.</p>
-        <button onClick={doGoogleLogin} className="w-full mt-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-sm hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] shadow-lg shadow-blue-600/40 transition flex items-center justify-center gap-2">
-          <LogIn size={17} /> Login dengan Google
+        <ul className="space-y-3 text-sm font-semibold">
+          <li className="flex items-center gap-3"><UserCheck size={18} className="text-dongker-200 shrink-0" />Tandai hadir dengan satu ketukan</li>
+          <li className="flex items-center gap-3"><FileText size={18} className="text-dongker-200 shrink-0" />Laporan bulanan &amp; semester format dinas</li>
+          <li className="flex items-center gap-3"><CloudUpload size={18} className="text-dongker-200 shrink-0" />Data siap input SIKS-NG</li>
+        </ul>
+      </div>
+      <div className="w-full max-w-md mx-auto px-5 pb-10 pt-8">
+        <button onClick={doGoogleLogin} className="w-full h-[52px] rounded-xl bg-white text-dongker-600 font-bold text-base hover:bg-dongker-50 active:scale-[0.98] transition flex items-center justify-center gap-2.5">
+          <LogIn size={18} /> Masuk dengan Google
         </button>
+        <p className="text-xs text-dongker-200 text-center mt-3 leading-relaxed">Data tersimpan di akun Google Anda dan tersinkron antara HP dan laptop.</p>
       </div>
       {modalNode}
       {toastNode}
     </div>
-  );
+    );
+  }
 
   // Sesi Tamu lama (dari versi sebelumnya). Mode Tamu sudah tidak dibuat lagi, tapi sesi yang
   // terlanjur ada tidak boleh dibuang diam-diam: datanya tersimpan di UID anonim dan hanya
@@ -1629,7 +1631,7 @@ export default function App() {
                   ? <>Perangkat ini masih memakai Mode Tamu, yang datanya tidak tersinkron. Ditemukan <b className="text-gray-700 dark:text-gray-200">{data.length} data KPM</b> dan <b className="text-gray-700 dark:text-gray-200">{history.length} riwayat</b> di sini. Login untuk memindahkan semuanya ke akun Google Anda.</>
                   : <>Perangkat ini memakai Mode Tamu yang sudah tidak didukung. Tidak ada data yang tersimpan di sini, jadi tidak ada yang hilang. Silakan login untuk melanjutkan.</>}
               </p>
-              <button onClick={handleLogin} className="w-full mt-6 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 active:scale-[0.98] shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2">
+              <button onClick={handleLogin} className="w-full mt-6 py-3 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 active:scale-[0.98] transition flex items-center justify-center gap-2">
                 <LogIn size={17} /> {adaData ? 'Login & Pindahkan Data' : 'Login dengan Google'}
               </button>
               {adaData && (
@@ -1647,8 +1649,17 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen font-sans ${themeClass} ${bgColor} text-sm transition-colors duration-300 pb-24 md:pb-6`}>
-      
+    <div className={`min-h-screen font-sans ${themeClass} ${bgColor} text-sm transition-colors duration-300 pb-24 md:pb-6 md:pl-[248px]`}>
+
+      <SideRail
+        activeTab={activeTab} setActiveTab={setActiveTab}
+        counts={{ input: data.length, jurnal: data.filter(d => d.note && d.note.trim() !== '').length, history: history.length, graduasi: filteredGraduationData.length }}
+        handleFileUpload={handleFileUpload} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
+        showViewMenu={showViewMenu} setShowViewMenu={setShowViewMenu} viewSettings={viewSettings} setViewSettings={setViewSettings}
+        isInstallable={isInstallable} handleInstallClick={handleInstallClick}
+        user={user} handleLogin={handleLogin} handleLogout={handleLogout} cloudOffline={cloudOffline}
+      />
+
       <Header 
         activeTab={activeTab} setActiveTab={setActiveTab} isInstallable={isInstallable}
         handleInstallClick={handleInstallClick} fileInputRef={fileInputRef} handleFileUpload={handleFileUpload}
@@ -1658,7 +1669,7 @@ export default function App() {
       />
 
       {cloudOffline && (
-        <div className="max-w-7xl mx-auto px-4 pt-4 -mb-2">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4 -mb-2">
           <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
             <AlertTriangle size={15} className="shrink-0 mt-0.5" />
             <span>Koneksi ke cloud terputus — daftar yang tampil adalah cadangan lokal. Perubahan belum tentu tersimpan sampai koneksi pulih.</span>
@@ -1666,7 +1677,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6">
         {activeTab === 'input' && (
            <InputTab
               scrollContainerRef={scrollContainerRef} handleScroll={handleScroll} cardColor={cardColor} subText={subText} stats={stats}
@@ -1684,7 +1695,7 @@ export default function App() {
               openNoteModal={openNoteModal} openEditModal={openEditModal} handleProposeGraduation={handleProposeGraduation}
               handleDeleteKPM={handleDeleteKPM} visibleCount={visibleCount} filteredData={filteredData} mobileLoadMoreRef={mobileLoadMoreRef}
               handleScanAbsen={handleScanAbsen} isScanningAbsen={isScanningAbsen} autoAssess={autoAssess} setAutoAssess={setAutoAssess}
-              handleFindDuplicates={handleFindDuplicates}
+              handleFindDuplicates={handleFindDuplicates} setShowReportConfig={setShowReportConfig}
            />
         )}
 
@@ -1811,18 +1822,18 @@ export default function App() {
                       )}
                       {sortedRows.map(r => (
                           <div key={r.id} className={`flex items-center gap-3 p-3 rounded-xl border ${r.needsCheck ? 'border-yellow-300 dark:border-yellow-800 bg-yellow-50/60 dark:bg-yellow-900/10' : r.presence ? 'bg-white dark:bg-gray-800 border-green-200 dark:border-green-900 ring-1 ring-green-100 dark:ring-green-900/30' : 'bg-white dark:bg-gray-900 border-gray-100 dark:border-gray-700'}`}>
-                              <button onClick={() => toggleScanRow(r.id)} className={`shrink-0 w-10 h-10 rounded-lg flex items-center justify-center transition-all ${r.presence ? 'bg-green-500 text-white shadow-lg shadow-green-500/30' : 'bg-gray-100 dark:bg-gray-700 text-gray-400'}`}>{r.presence ? <Check strokeWidth={3} size={20}/> : <X size={18}/>}</button>
+                              <button onClick={() => toggleScanRow(r.id)} className={`shrink-0 w-10 h-10 rounded-lg flex items-center justify-center transition-all ${r.presence ? 'bg-green-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-400'}`}>{r.presence ? <Check strokeWidth={3} size={20}/> : <X size={18}/>}</button>
                               <div className="flex-1 min-w-0">
                                   <p className="font-bold text-sm truncate text-gray-900 dark:text-white">{r.name}</p>
-                                  <p className="text-[10px] text-gray-500 dark:text-gray-400">Nilai: <span className="font-bold">{previewNilai(r)}</span>{r.manual && <span className="text-blue-500"> · koreksi manual</span>}</p>
+                                  <p className="text-xs text-gray-500 dark:text-gray-400">Nilai: <span className="font-bold">{previewNilai(r)}</span>{r.manual && <span className="text-blue-500"> · koreksi manual</span>}</p>
                               </div>
-                              {r.needsCheck && <span className="shrink-0 text-[10px] font-bold px-2 py-1 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-400" title={r.reason || ''}>perlu cek</span>}
+                              {r.needsCheck && <span className="shrink-0 text-xs font-bold px-2 py-1 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-400" title={r.reason || ''}>perlu cek</span>}
                           </div>
                       ))}
                   </div>
                   <div className="p-4 border-t border-gray-100 dark:border-gray-700 shrink-0 flex gap-3">
                       <button onClick={() => setScanReview(null)} className="flex-1 py-3 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-[0.98] transition">Batal</button>
-                      <button onClick={applyScanReview} className="flex-1 py-3 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-600/20 active:scale-[0.98] transition flex items-center justify-center gap-2"><CheckCheck size={18}/> Terapkan</button>
+                      <button onClick={applyScanReview} className="flex-1 py-3 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 active:scale-[0.98] transition flex items-center justify-center gap-2"><CheckCheck size={18}/> Terapkan</button>
                   </div>
               </div>
           </div>
@@ -1861,22 +1872,22 @@ export default function App() {
                               <div className="flex items-start justify-between gap-2 mb-2">
                                   <div className="min-w-0">
                                       <p className="font-bold text-sm truncate text-gray-900 dark:text-white">{c.keep.name}</p>
-                                      <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">{c.keep.group} · {c.remove.length + 1} kartu · cocok via {c.by === 'nik' ? 'NIK' : 'nama + kelompok'}</p>
+                                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{c.keep.group} · {c.remove.length + 1} kartu · cocok via {c.by === 'nik' ? 'NIK' : 'nama + kelompok'}</p>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0">
-                                      {c.needsCheck && <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-400" title="Tidak ada NIK — dicocokkan lewat nama, pastikan bukan dua orang berbeda">perlu cek</span>}
-                                      <label className="flex items-center gap-1 text-[10px] font-bold text-gray-500 dark:text-gray-400 cursor-pointer select-none">
+                                      {c.needsCheck && <span className="text-xs font-bold px-2 py-1 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-400" title="Tidak ada NIK — dicocokkan lewat nama, pastikan bukan dua orang berbeda">perlu cek</span>}
+                                      <label className="flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-400 cursor-pointer select-none">
                                           <input type="checkbox" checked={c.apply} onChange={() => toggleDedupCluster(c.key)} className="accent-amber-600 w-3.5 h-3.5"/> bersihkan
                                       </label>
                                   </div>
                               </div>
                               <div className="space-y-1">
-                                  <div className="flex items-center gap-2 text-[10px] px-2 py-1.5 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-900">
+                                  <div className="flex items-center gap-2 text-xs px-2 py-1.5 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-900">
                                       <Check size={12} className="text-green-600 dark:text-green-400 shrink-0"/>
                                       <span className="text-green-800 dark:text-green-300 truncate">DISIMPAN: {c.keep.nik && c.keep.nik !== '-' ? `NIK ${c.keep.nik}` : 'tanpa NIK'} · {c.keep.address && c.keep.address !== '-' ? c.keep.address : 'tanpa alamat'} · {Object.keys(c.keep.components || {}).length} komponen</span>
                                   </div>
                                   {c.remove.map(r => (
-                                      <div key={r.id} className="flex items-center gap-2 text-[10px] px-2 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900">
+                                      <div key={r.id} className="flex items-center gap-2 text-xs px-2 py-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900">
                                           <X size={12} className="text-red-500 shrink-0"/>
                                           <span className="text-red-700 dark:text-red-300 truncate">DIHAPUS: {r.nik && r.nik !== '-' ? `NIK ${r.nik}` : 'tanpa NIK'} · {r.address && r.address !== '-' ? r.address : 'tanpa alamat'} · {Object.keys(r.components || {}).length} komponen</span>
                                       </div>
@@ -1887,7 +1898,7 @@ export default function App() {
                   </div>
                   <div className="p-4 border-t border-gray-100 dark:border-gray-700 shrink-0 flex gap-3">
                       <button onClick={() => setDedupReview(null)} className="flex-1 py-3 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-[0.98] transition">Batal</button>
-                      <button onClick={() => showConfirm("Hapus Data Ganda?", `${akanHapus} kartu akan dihapus permanen, menyisakan ${data.length - akanHapus} KPM. Pastikan Anda sudah mengunduh cadangan. Lanjutkan?`, applyDedup)} disabled={akanHapus === 0} className="flex-1 py-3 rounded-xl font-bold bg-amber-600 text-white hover:bg-amber-700 shadow-lg shadow-amber-600/20 active:scale-[0.98] transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none"><CopyX size={18}/> Bersihkan</button>
+                      <button onClick={() => showConfirm("Hapus Data Ganda?", `${akanHapus} kartu akan dihapus permanen, menyisakan ${data.length - akanHapus} KPM. Pastikan Anda sudah mengunduh cadangan. Lanjutkan?`, applyDedup)} disabled={akanHapus === 0} className="flex-1 py-3 rounded-xl font-bold bg-alfa-600 text-white hover:bg-alfa-700 active:scale-[0.98] transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none"><CopyX size={18}/> Bersihkan</button>
                   </div>
               </div>
           </div>
@@ -1925,11 +1936,11 @@ export default function App() {
                               ))}
                           </tbody>
                       </table>
-                      {pendingImport.length > 5 && <p className="text-[10px] text-gray-400 text-center py-1.5 bg-gray-50 dark:bg-gray-900 border-t border-gray-100 dark:border-gray-700">…dan {pendingImport.length - 5} baris lainnya</p>}
+                      {pendingImport.length > 5 && <p className="text-xs text-gray-400 text-center py-1.5 bg-gray-50 dark:bg-gray-900 border-t border-gray-100 dark:border-gray-700">…dan {pendingImport.length - 5} baris lainnya</p>}
                   </div>
                   <p className="text-[11px] text-gray-400 dark:text-gray-500 mb-4">Jika nama/kelompok terlihat salah kolom, kemungkinan urutan kolom file berbeda — batalkan dan periksa file-nya.</p>
                   <div className="flex flex-col gap-2.5">
-                      <button onClick={() => processImport(pendingImport, false)} className="p-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 active:scale-[0.98]"><Plus size={16}/> Tambahkan ke Data Sekarang</button>
+                      <button onClick={() => processImport(pendingImport, false)} className="p-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 active:scale-[0.98]"><Plus size={16}/> Tambahkan ke Data Sekarang</button>
                       {data.length > 0 && (
                           <button onClick={() => processImport(pendingImport, true)} className="p-3 rounded-xl bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400 font-bold hover:bg-red-100 dark:hover:bg-red-900/40 transition text-sm flex items-center justify-center gap-2 border border-red-200 dark:border-red-900 active:scale-[0.98]"><RefreshCw size={16}/> Ganti Semua Data Lama ({data.length} KPM)</button>
                       )}
@@ -1959,7 +1970,7 @@ export default function App() {
                               <span className="text-xs font-bold text-gray-700 dark:text-gray-200 shrink-0">Detail Sesi</span>
                               <span className="text-[11px] text-gray-400 truncate">{tempHistoryMeta.tanggal || editingHistory.date}{tempHistoryMeta.tempat ? ` · ${tempHistoryMeta.tempat}` : ''}</span>
                               {!tempHistoryMeta.fotoKegiatan && (
-                                  <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60"><ImageOff size={10}/> Belum ada foto</span>
+                                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60"><ImageOff size={10}/> Belum ada foto</span>
                               )}
                           </div>
                           <ChevronDown size={16} className={`shrink-0 text-gray-400 transition-transform duration-300 ${historyMetaOpen ? 'rotate-180' : ''}`} />
@@ -1969,33 +1980,33 @@ export default function App() {
                           <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
                                   <div>
-                                      <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 block">Tanggal</label>
+                                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">Tanggal</label>
                                       <input type="date" value={tempHistoryMeta.tanggal} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, tanggal: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white" />
                                   </div>
                                   <div>
-                                      <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 block">Jam Mulai</label>
+                                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">Jam Mulai</label>
                                       <input type="time" value={tempHistoryMeta.jamMulai || ""} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, jamMulai: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white" />
                                   </div>
                                   <div>
-                                      <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 block">Jam Selesai</label>
+                                      <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">Jam Selesai</label>
                                       <input type="time" value={tempHistoryMeta.jamSelesai || ""} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, jamSelesai: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white" />
                                   </div>
-                                  <p className="sm:col-span-3 text-[10px] text-gray-400 leading-relaxed">Jam ini ikut tersimpan dan dipakai di laporan SIKS — baris <b>Waktu Pelaksanaan</b> serta rangkuman kegiatan ("... pukul 09:30-11:30 WIB ..."). Ubah di sini, lalu <b>Simpan Perubahan</b>.</p>
+                                  <p className="sm:col-span-3 text-xs text-gray-400 leading-relaxed">Jam ini ikut tersimpan dan dipakai di laporan SIKS — baris <b>Waktu Pelaksanaan</b> serta rangkuman kegiatan ("... pukul 09:30-11:30 WIB ..."). Ubah di sini, lalu <b>Simpan Perubahan</b>.</p>
                               </div>
                               <div>
-                                  <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 block">Tempat</label>
+                                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">Tempat</label>
                                   <input type="text" value={tempHistoryMeta.tempat} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, tempat: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white" placeholder="Isi Tempat..." />
                               </div>
                               <div className="sm:col-span-2">
-                                  <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 block">Materi / Sesi</label>
+                                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">Materi / Sesi</label>
                                   <input type="text" value={tempHistoryMeta.materi} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, materi: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white" placeholder="Isi Materi..." />
                               </div>
                               <div>
-                                  <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 block">Pemateri</label>
+                                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">Pemateri</label>
                                   <input type="text" value={tempHistoryMeta.pemateri} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, pemateri: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white" placeholder="Isi Pemateri..." />
                               </div>
                               <div>
-                                  <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1 block">Foto Dokumentasi</label>
+                                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">Foto Dokumentasi</label>
                                   {tempHistoryMeta.fotoKegiatan ? (
                                       <div className="flex items-center gap-2">
                                           <div className="w-16 h-11 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 shrink-0"><img src={tempHistoryMeta.fotoKegiatan} alt="Preview" className="w-full h-full object-cover"/></div>
@@ -2029,10 +2040,10 @@ export default function App() {
                           const warisan = kpm.statusWarisan === true;
                           return (
                           <div key={idx} className={`flex flex-wrap items-center gap-2.5 py-2 px-2 rounded-xl border ${kpm.presence ? 'bg-white dark:bg-gray-800 border-green-200 dark:border-green-900' : 'bg-white dark:bg-gray-900 border-gray-100 dark:border-gray-800'}`}>
-                              <span className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-gray-700 text-gray-400 text-[10px] font-bold">{idx + 1}</span>
+                              <span className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-gray-700 text-gray-400 text-xs font-bold">{idx + 1}</span>
                               <p className="flex-1 min-w-0 font-bold text-[13px] truncate text-gray-900 dark:text-white">
                                   {kpm.name}
-                                  {warisan && <span title="Status diturunkan dari data lama yang hanya mencatat hadir/tidak hadir — ketuk salah satu untuk menetapkan" className="ml-1.5 align-middle text-[9px] font-bold px-1.5 py-px rounded-md bg-gray-100 text-gray-500 border border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">data lama</span>}
+                                  {warisan && <span title="Status diturunkan dari data lama yang hanya mencatat hadir/tidak hadir — ketuk salah satu untuk menetapkan" className="ml-1.5 align-middle text-xs font-bold px-1.5 py-px rounded-md bg-gray-100 text-gray-500 border border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">data lama</span>}
                               </p>
                               <div className="shrink-0 w-28">
                                   <select value={kpm.understanding} onChange={(e) => handleTempHistoryChange(idx, 'understanding', e.target.value)} disabled={!kpm.presence} className="w-full text-[11px] p-1.5 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-blue-500 dark:text-white disabled:opacity-40">
@@ -2071,7 +2082,7 @@ export default function App() {
                       </div>
                       <div className="flex gap-3 w-full sm:w-auto">
                           <button onClick={() => { setEditingHistory(null); setTempHistoryDetails([]); setTempHistoryMeta({ tempat: "", materi: "", pemateri: "", fotoKegiatan: null, tanggal: "", jamMulai: "", jamSelesai: "" }); setHistoryEditSearch(""); }} className="flex-1 sm:flex-none px-6 py-3 rounded-xl font-bold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 transition">Batal</button>
-                          <button onClick={saveHistoryEdit} className="flex-1 sm:flex-none px-6 py-3 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2"><Save size={18}/> Simpan Perubahan</button>
+                          <button onClick={saveHistoryEdit} className="flex-1 sm:flex-none px-6 py-3 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 transition flex items-center justify-center gap-2"><Save size={18}/> Simpan Perubahan</button>
                       </div>
                   </div>
               </div>
@@ -2175,40 +2186,40 @@ export default function App() {
                             ['Hadir', rekapPreview.hadir, `${rekapPreview.tidakHadir} tidak hadir`],
                         ].map(([lbl, val, sub]) => (
                             <div key={lbl} className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 text-center">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{lbl}</p>
+                                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">{lbl}</p>
                                 <p className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">{val}</p>
-                                <p className="text-[10px] text-gray-400">{sub}</p>
+                                <p className="text-xs text-gray-400">{sub}</p>
                             </div>
                         ))}
                     </div>
                     <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">Pengetahuan &amp; Pemahaman</p>
+                        <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Pengetahuan &amp; Pemahaman</p>
                         <div className="grid grid-cols-4 gap-2">
                             {[['Kurang', rekapPreview.kurang], ['Baik', rekapPreview.baik], ['Sangat Baik', rekapPreview.sangatBaik], ['Tdk Dinilai', rekapPreview.tidakDapatDinilai]].map(([lbl, val]) => (
                                 <div key={lbl} className="p-2 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 text-center">
                                     <p className="text-base font-bold text-gray-900 dark:text-white tabular-nums">{val}</p>
-                                    <p className="text-[9px] text-gray-400 leading-tight">{lbl}</p>
+                                    <p className="text-xs text-gray-400 leading-tight">{lbl}</p>
                                 </div>
                             ))}
                         </div>
                     </div>
                     <div className="space-y-3">
                         <div className="grid grid-cols-2 gap-3">
-                            <div><label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Kecamatan</label><input type="text" value={rekapPreview.kecamatan} onChange={e=>handleRekapField('kecamatan', e.target.value)} placeholder="Nama kecamatan..." className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
-                            <div><label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Kabupaten/Kota</label><input type="text" value={rekapPreview.kabupaten} onChange={e=>handleRekapField('kabupaten', e.target.value)} placeholder="Contoh: Kab. Sleman" className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
+                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Kecamatan</label><input type="text" value={rekapPreview.kecamatan} onChange={e=>handleRekapField('kecamatan', e.target.value)} placeholder="Nama kecamatan..." className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
+                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Kabupaten/Kota</label><input type="text" value={rekapPreview.kabupaten} onChange={e=>handleRekapField('kabupaten', e.target.value)} placeholder="Contoh: Kab. Sleman" className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
                         </div>
-                        <div><label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Materi <span className="normal-case font-normal">· gabungan semua sesi, boleh diringkas</span></label><textarea value={rekapPreview.materi} onChange={e=>handleRekapField('materi', e.target.value)} rows={2} className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white resize-none"/></div>
+                        <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Materi <span className="normal-case font-normal">· gabungan semua sesi, boleh diringkas</span></label><textarea value={rekapPreview.materi} onChange={e=>handleRekapField('materi', e.target.value)} rows={2} className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white resize-none"/></div>
                         <div className="grid grid-cols-2 gap-3">
-                            <div><label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Pemateri</label><input type="text" value={rekapPreview.pemateri} onChange={e=>handleRekapField('pemateri', e.target.value)} className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
-                            <div><label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Alasan Jika Tidak Melaksanakan</label><input type="text" value={rekapPreview.alasan} onChange={e=>handleRekapField('alasan', e.target.value)} placeholder="Kosongkan jika terlaksana" className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
+                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Pemateri</label><input type="text" value={rekapPreview.pemateri} onChange={e=>handleRekapField('pemateri', e.target.value)} className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
+                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Alasan Jika Tidak Melaksanakan</label><input type="text" value={rekapPreview.alasan} onChange={e=>handleRekapField('alasan', e.target.value)} placeholder="Kosongkan jika terlaksana" className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
                         </div>
-                        <p className="text-[10px] text-gray-400 dark:text-gray-500">Pendamping: <span className="font-bold">{rekapPreview.pendamping || '-'}</span> · ubah lewat Konfigurasi &gt; Identitas &amp; Kop.</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500">Pendamping: <span className="font-bold">{rekapPreview.pendamping || '-'}</span> · ubah lewat Konfigurasi &gt; Identitas &amp; Kop.</p>
                     </div>
                 </div>
 
                 <div className="p-4 border-t border-gray-100 dark:border-gray-700 shrink-0 flex gap-2">
                     <button onClick={handleCopyRekap} className="flex-1 py-3 rounded-xl font-bold text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-[0.98] transition flex items-center justify-center gap-1.5"><Copy size={14}/> Salin Angka</button>
-                    <button onClick={handleDownloadRekap} className="flex-[1.4] py-3 rounded-xl font-bold text-xs bg-emerald-600 text-white hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 active:scale-[0.98] transition flex items-center justify-center gap-1.5"><Download size={14}/> Unduh Excel</button>
+                    <button onClick={handleDownloadRekap} className="flex-[1.4] py-3 rounded-xl font-bold text-xs bg-dongker-600 text-white hover:bg-dongker-700 active:scale-[0.98] transition flex items-center justify-center gap-1.5"><Download size={14}/> Unduh Excel</button>
                 </div>
             </div>
         </div>
@@ -2290,11 +2301,11 @@ export default function App() {
                       <button
                           onClick={() => ktpInputRef.current?.click()}
                           disabled={isScanning}
-                          className={`w-full flex items-center justify-center gap-2 p-3 rounded-xl font-bold text-sm transition border ${isScanning ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-400 border-blue-100 dark:border-blue-900/40 cursor-wait' : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-transparent shadow-lg shadow-blue-600/20 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.98]'}`}
+                          className={`w-full flex items-center justify-center gap-2 p-3 rounded-xl font-bold text-sm transition border ${isScanning ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-400 border-blue-100 dark:border-blue-900/40 cursor-wait' : 'bg-dongker-600 text-white border-transparent hover:bg-dongker-700 active:scale-[0.98]'}`}
                       >
                           {isScanning ? <><Loader2 size={16} className="animate-spin"/> Membaca dokumen…</> : <><ScanLine size={16}/> Scan KTP / Kartu Keluarga</>}
                       </button>
-                      <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center mt-1.5">AI mengisi nama, NIK, No. KK & alamat otomatis. Periksa kembali sebelum menyimpan.</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500 text-center mt-1.5">AI mengisi nama, NIK, No. KK & alamat otomatis. Periksa kembali sebelum menyimpan.</p>
                   </div>
 
                   <div className="space-y-4">
@@ -2340,7 +2351,7 @@ export default function App() {
               <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-6 shadow-2xl animate-in zoom-in-95">
                   <h3 className="font-bold text-lg mb-1 dark:text-white">Catatan Pendamping</h3><p className="text-xs text-gray-400 mb-4">Untuk KPM: {noteModal.kpmName}</p>
                   <textarea autoFocus value={noteModal.text} onChange={e=>setNoteModal({...noteModal,text:e.target.value})} className="w-full h-32 p-4 rounded-xl bg-yellow-50 dark:bg-gray-900 border border-yellow-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-yellow-400 text-sm mb-4 dark:text-white" placeholder="Tulis catatan perkembangan di sini..."></textarea>
-                  <div className="flex gap-3 justify-end"><button onClick={closeNoteModal} className="px-5 py-2.5 rounded-xl font-bold text-gray-500 hover:bg-gray-100 transition">Batal</button><button onClick={saveNote} className="px-5 py-2.5 rounded-xl font-bold bg-yellow-500 text-white hover:bg-yellow-600 shadow-lg shadow-yellow-500/20 transition">Simpan Catatan</button></div>
+                  <div className="flex gap-3 justify-end"><button onClick={closeNoteModal} className="px-5 py-2.5 rounded-xl font-bold text-gray-500 hover:bg-gray-100 transition">Batal</button><button onClick={saveNote} className="px-5 py-2.5 rounded-xl font-bold bg-dongker-600 text-white hover:bg-dongker-700 transition">Simpan Catatan</button></div>
               </div>
           </div>
       )}

@@ -14,34 +14,34 @@ import { formatRupiah, calculateTotalAid, workingStatus } from '../../utils/help
 const STATUS_STYLE = {
   HADIR: {
     icon: Check,
-    avatar: 'bg-gradient-to-br from-green-500 to-emerald-600 text-white shadow-lg shadow-green-500/40',
-    card: 'bg-white dark:bg-gray-800 border-green-200 dark:border-green-900 ring-1 ring-green-100 dark:ring-green-900/30 hover:shadow-lg hover:shadow-green-500/10',
-    pill: 'bg-green-50 text-green-700 border-green-300 dark:bg-green-900/30 dark:text-green-400 dark:border-green-800',
-    active: 'bg-green-50 text-green-700 border-green-500 ring-1 ring-green-500 shadow-sm dark:bg-green-900/30 dark:text-green-400 dark:border-green-500 dark:ring-green-500',
-    idle: 'text-green-700 border-green-200 hover:bg-green-50 dark:text-green-400 dark:border-green-900 dark:hover:bg-green-900/20',
+    avatar: 'bg-hadir-600 text-white dark:bg-hadir-400 dark:text-gray-950',
+    card: 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800',
+    pill: 'bg-hadir-50 text-hadir-700 border-transparent dark:bg-hadir-950 dark:text-hadir-400',
+    active: 'bg-hadir-50 text-hadir-700 border-hadir-600 ring-1 ring-hadir-600 dark:bg-hadir-950 dark:text-hadir-400 dark:border-hadir-400 dark:ring-hadir-400',
+    idle: 'bg-hadir-50/60 text-hadir-700 border-transparent hover:bg-hadir-50 dark:bg-hadir-950/60 dark:text-hadir-400',
   },
   SAKIT: {
     icon: Thermometer,
-    avatar: 'bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-lg shadow-amber-500/40',
-    card: 'bg-white dark:bg-gray-800 border-amber-200 dark:border-amber-900 ring-1 ring-amber-100 dark:ring-amber-900/30 hover:shadow-lg hover:shadow-amber-500/10',
-    pill: 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800',
-    active: 'bg-amber-50 text-amber-700 border-amber-500 ring-1 ring-amber-500 shadow-sm dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-500 dark:ring-amber-500',
-    idle: 'text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-900 dark:hover:bg-amber-900/20',
+    avatar: 'bg-sakit-500 text-white dark:bg-sakit-300 dark:text-gray-950',
+    card: 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800',
+    pill: 'bg-sakit-50 text-sakit-700 border-transparent dark:bg-sakit-950 dark:text-sakit-300',
+    active: 'bg-sakit-50 text-sakit-700 border-sakit-600 ring-1 ring-sakit-600 dark:bg-sakit-950 dark:text-sakit-300 dark:border-sakit-300 dark:ring-sakit-300',
+    idle: 'bg-sakit-50/60 text-sakit-700 border-transparent hover:bg-sakit-50 dark:bg-sakit-950/60 dark:text-sakit-300',
   },
   ALFA: {
     icon: XIcon,
-    avatar: 'bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-lg shadow-red-500/40',
-    card: 'bg-white dark:bg-gray-800 border-red-200 dark:border-red-900 ring-1 ring-red-100 dark:ring-red-900/30 hover:shadow-lg hover:shadow-red-500/10',
-    pill: 'bg-red-50 text-red-600 border-red-300 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800',
-    active: 'bg-red-50 text-red-700 border-red-500 ring-1 ring-red-500 shadow-sm dark:bg-red-900/30 dark:text-red-400 dark:border-red-500 dark:ring-red-500',
-    idle: 'text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900 dark:hover:bg-red-900/20',
+    avatar: 'bg-alfa-600 text-white dark:bg-alfa-400 dark:text-gray-950',
+    card: 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800',
+    pill: 'bg-alfa-50 text-alfa-700 border-transparent dark:bg-alfa-950 dark:text-alfa-400',
+    active: 'bg-alfa-50 text-alfa-700 border-alfa-600 ring-1 ring-alfa-600 dark:bg-alfa-950 dark:text-alfa-400 dark:border-alfa-400 dark:ring-alfa-400',
+    idle: 'bg-alfa-50/60 text-alfa-700 border-transparent hover:bg-alfa-50 dark:bg-alfa-950/60 dark:text-alfa-400',
   },
 };
 
 // Keadaan "belum ditandai": sengaja netral (abu), supaya warna status benar-benar
 // jadi satu-satunya penanda — avatar bernama-warna akan mengaburkan arti warna.
-const AVATAR_IDLE = 'bg-gray-100 text-gray-400 dark:bg-gray-700 dark:text-gray-400 hover:scale-105 shadow-sm';
-const PILL_IDLE = 'bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700 dark:hover:bg-gray-700';
+const AVATAR_IDLE = 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300';
+const PILL_IDLE = 'bg-gray-100 text-gray-600 border-transparent hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700';
 
 // Lama tahan (ms) untuk membuka pilihan Sakit/Alfa dari avatar.
 const LONG_PRESS_MS = 450;
@@ -61,7 +61,7 @@ export default function KpmCard({
   const status = workingStatus(item);
   const style = status ? STATUS_STYLE[status] : null;
   const StatusIcon = style?.icon;
-  const avatarSize = isCompact ? 'w-9 h-9 rounded-xl' : 'w-12 h-12 rounded-2xl';
+  const avatarSize = isCompact ? 'w-10 h-10 rounded-[10px]' : 'w-11 h-11 rounded-xl';
   const statusLabel = status ? ATTENDANCE_LABELS[status] : 'Tandai';
 
   // Ketuk avatar = Hadir (ketuk ulang = batalkan). Tahan = buka pilihan Sakit/Alfa.
@@ -96,8 +96,8 @@ export default function KpmCard({
 
   return (
     <div
-      className={`group relative rounded-2xl ${cardPadding} transition-all duration-300 border hover:-translate-y-0.5 ${
-        style ? style.card : `${cardColor} border-gray-100 dark:border-gray-800 hover:shadow-lg hover:shadow-gray-500/5 hover:border-gray-200 dark:hover:border-gray-700`
+      className={`group relative rounded-[14px] ${cardPadding} transition-colors duration-200 border ${
+        isExpanded || isAttendOpen ? 'bg-white dark:bg-gray-900 border-dongker-600 dark:border-dongker-300 ring-1 ring-dongker-600/40 dark:ring-dongker-300/40' : style ? style.card : `${cardColor} hover:border-gray-300 dark:hover:border-gray-700`
       }`}
     >
       <div className={`flex items-start ${cardGap}`}>
@@ -115,12 +115,12 @@ export default function KpmCard({
             ? `${item.name} — ${statusLabel}. Ketuk untuk batalkan, tahan untuk pilih Sakit atau Alfa`
             : `${item.name} belum ditandai. Ketuk untuk Hadir, tahan untuk pilih Sakit atau Alfa`}
           title={status === ATTENDANCE_HADIR ? 'Ketuk: batalkan · Tahan: Sakit/Alfa' : 'Ketuk: Hadir · Tahan: Sakit/Alfa'}
-          className={`shrink-0 ${avatarSize} flex items-center justify-center relative transition-all duration-300 active:scale-90 select-none touch-manipulation ${style ? style.avatar : AVATAR_IDLE}`}
+          className={`shrink-0 ${avatarSize} flex items-center justify-center relative transition-colors duration-200 active:scale-90 select-none touch-manipulation ${style ? style.avatar : AVATAR_IDLE}`}
         >
-          <span className={`${isCompact ? 'text-sm' : 'text-lg'} font-extrabold tracking-tight`}>{item.name.charAt(0).toUpperCase()}</span>
+          <span className={`${isCompact ? 'text-base' : 'text-lg'} font-extrabold`}>{item.name.charAt(0).toUpperCase()}</span>
           {StatusIcon && (
-            <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-white dark:border-gray-800 bg-white dark:bg-gray-800 text-current">
-              <StatusIcon strokeWidth={3} size={11} className={status === 'HADIR' ? 'text-green-600 dark:text-green-400' : status === 'SAKIT' ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'} />
+            <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-white dark:border-gray-900 bg-white dark:bg-gray-900 text-current">
+              <StatusIcon strokeWidth={3} size={11} className={status === 'HADIR' ? 'text-hadir-600 dark:text-hadir-400' : status === 'SAKIT' ? 'text-sakit-600 dark:text-sakit-300' : 'text-alfa-600 dark:text-alfa-400'} />
             </span>
           )}
         </button>
@@ -129,20 +129,20 @@ export default function KpmCard({
         <div className="flex-1 min-w-0 pt-1 cursor-pointer" onClick={onToggleExpand}>
           <div className="flex items-center justify-between gap-2">
             <h3 className={`font-bold ${textSizeBase} truncate ${textColor}`}>{item.name}</h3>
-            {item.note && <StickyNote size={14} className="text-yellow-500 fill-yellow-500 shrink-0" />}
+            {item.note && <StickyNote size={14} className="text-dongker-500 dark:text-dongker-300 shrink-0" aria-label="Ada catatan" />}
           </div>
           <p className={`${textSizeSub} ${subText} flex items-center gap-1 mt-0.5 truncate`}>
             <MapPin size={12} className="shrink-0 opacity-60" />
             <span className="truncate">{item.address}</span>
             {item.bpnt && (
-              <span className="shrink-0 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-px rounded-md font-bold dark:bg-blue-900 dark:text-blue-300">BPNT</span>
+              <span className="shrink-0 text-[11px] bg-dongker-50 text-dongker-600 px-1.5 py-px rounded-md font-bold dark:bg-dongker-900 dark:text-dongker-200">BPNT</span>
             )}
           </p>
           <div className="flex flex-wrap items-center gap-1.5 mt-2">
             {renderBadges(item.components, isCompact)}
             {totalAid > 0 && (
-              <span className={`${isCompact ? 'text-[9px] px-1.5 py-px' : 'text-[10px] px-2 py-0.5'} rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-900 flex items-center gap-1`}>
-                <Wallet size={10} /> {formatRupiah(totalAid)}
+              <span className={`${isCompact ? 'text-xs' : 'text-[13px]'} font-num font-semibold tabular-nums text-gray-500 dark:text-gray-400 flex items-center gap-1`}>
+                <Wallet size={12} /> {formatRupiah(totalAid)}
               </span>
             )}
           </div>
@@ -156,9 +156,9 @@ export default function KpmCard({
             aria-expanded={isAttendOpen}
             aria-label={`Status kehadiran ${item.name}: ${statusLabel}`}
             title="Pilih Sakit / Alfa"
-            className={`flex items-center gap-1 rounded-xl border font-bold transition-all duration-300 active:scale-95 ${
-              isCompact ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-1.5 text-[11px]'
-            } ${isAttendOpen ? 'ring-2 ring-offset-1 ring-blue-400/60 dark:ring-offset-gray-800' : ''} ${style ? style.pill : PILL_IDLE}`}
+            className={`flex items-center gap-1 rounded-full border font-bold transition-colors duration-200 active:scale-95 ${
+              isCompact ? 'h-9 px-2.5 text-xs' : 'h-9 px-3 text-xs'
+            } ${style ? style.pill : PILL_IDLE}`}
           >
             <span>{isCompact ? ATTENDANCE_SHORT[status] || '—' : statusLabel}</span>
             <ChevronDown size={13} className={`transition-transform duration-300 ${isAttendOpen ? 'rotate-180' : ''}`} />
@@ -167,10 +167,10 @@ export default function KpmCard({
             type="button"
             onClick={(e) => { e.stopPropagation(); onToggleExpand(); }}
             aria-label={isExpanded ? 'Tutup detail' : 'Buka detail'}
-            className={`p-1.5 rounded-full transition-all duration-300 ${
+            className={`w-10 h-10 -mr-1.5 flex items-center justify-center rounded-full transition-colors duration-200 ${
               isExpanded
-                ? 'bg-orange-50 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400'
-                : 'text-gray-300 hover:text-gray-500 dark:text-gray-600 dark:hover:text-gray-400'
+                ? 'bg-dongker-50 text-dongker-600 dark:bg-dongker-900 dark:text-dongker-200'
+                : 'text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300'
             }`}
           >
             <ChevronDown size={18} className={`transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} />
@@ -196,7 +196,7 @@ export default function KpmCard({
                   onClick={() => { onAttendanceChange(s); onToggleAttendMenu(false); }}
                   aria-pressed={isActive}
                   title={isActive ? `Batalkan ${ATTENDANCE_LABELS[s]}` : `Tandai ${ATTENDANCE_LABELS[s]}`}
-                  className={`${isCompact ? 'py-1.5 text-[11px]' : 'py-2.5 text-xs'} rounded-xl font-bold border transition-all active:scale-95 flex items-center justify-center gap-1.5 ${
+                  className={`${isCompact ? 'h-10 text-[13px]' : 'h-12 text-[15px]'} rounded-xl font-bold border transition-colors active:scale-95 flex items-center justify-center gap-1.5 ${
                     isActive ? st.active : `bg-transparent ${st.idle}`
                   }`}
                 >
@@ -210,7 +210,7 @@ export default function KpmCard({
             <button
               type="button"
               onClick={() => onAttendanceChange(status)}
-              className="w-full mt-1.5 py-2 rounded-xl text-[11px] font-bold text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700/60 active:scale-[0.99] transition flex items-center justify-center gap-1.5"
+              className="w-full mt-1.5 h-10 rounded-xl text-[13px] font-semibold text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-700/60 active:scale-[0.99] transition flex items-center justify-center gap-1.5"
             >
               <RotateCcw size={13} /> Batalkan status (kembali belum ditandai)
             </button>
@@ -222,33 +222,33 @@ export default function KpmCard({
         <div className="mt-4 pt-4 border-t border-dashed border-gray-200 dark:border-gray-700 animate-in slide-in-from-top-2" onClick={(e) => e.stopPropagation()}>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Pemahaman</label>
+              <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Pemahaman</label>
               <select
                 disabled={!item.presence}
                 value={item.understanding}
                 onChange={(e) => onUnderstandingChange(e.target.value)}
-                className="w-full text-xs p-2 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-blue-500 dark:text-white disabled:opacity-50"
+                className="w-full h-11 text-sm px-2.5 rounded-[10px] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-dongker-500 dark:text-white disabled:opacity-50"
               >
                 {UNDERSTANDING_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
             </div>
             <div className="flex items-end gap-2">
-              <button onClick={onOpenNote} className="flex-1 py-2 bg-yellow-50 text-yellow-600 rounded-lg text-xs font-bold border border-yellow-200 hover:bg-yellow-100 active:scale-95 transition flex items-center justify-center gap-1 dark:bg-yellow-900/20 dark:border-yellow-900 dark:text-yellow-500"><StickyNote size={14} /> Catatan</button>
-              <button onClick={onEdit} className="flex-1 py-2 bg-blue-50 text-blue-600 rounded-lg text-xs font-bold border border-blue-200 hover:bg-blue-100 active:scale-95 transition flex items-center justify-center gap-1 dark:bg-blue-900/20 dark:border-blue-900 dark:text-blue-500"><Edit2 size={14} /> Edit</button>
+              <button onClick={onOpenNote} className="flex-1 h-11 rounded-[10px] text-[13px] font-semibold border border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800 active:scale-95 transition flex items-center justify-center gap-1.5"><StickyNote size={14} /> Catatan</button>
+              <button onClick={onEdit} className="flex-1 h-11 rounded-[10px] text-[13px] font-semibold border border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800 active:scale-95 transition flex items-center justify-center gap-1.5"><Edit2 size={14} /> Edit</button>
             </div>
             <button
               onClick={onProposeGraduation}
               disabled={!!item.graduationStatus}
-              className={`col-span-2 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 border transition active:scale-95 ${
+              className={`col-span-2 h-11 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-2 border transition active:scale-95 ${
                 item.graduationStatus
                   ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700'
-                  : 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:border-emerald-800 dark:text-emerald-400'
+                  : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800'
               }`}
             >
               {item.graduationStatus ? <><CheckCheck size={14} /> Sudah Diusulkan</> : <><GraduationCap size={14} /> Usulkan Graduasi</>}
             </button>
           </div>
-          <button onClick={onDelete} className="w-full py-2 text-xs text-red-500 hover:bg-red-50 active:scale-[0.99] dark:hover:bg-red-900/20 rounded-lg transition flex items-center justify-center gap-2 mt-2"><Trash2 size={14} /> Hapus Data KPM</button>
+          <button onClick={onDelete} className="w-full h-10 text-[13px] font-semibold text-alfa-600 dark:text-alfa-400 hover:bg-alfa-50 active:scale-[0.99] dark:hover:bg-red-900/20 rounded-lg transition flex items-center justify-center gap-2 mt-2"><Trash2 size={14} /> Hapus Data KPM</button>
         </div>
       )}
     </div>

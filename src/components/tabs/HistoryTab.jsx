@@ -1,8 +1,9 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { FileText, ChevronDown, ChevronRight, Loader2, Eye, Download, FileBadge, Filter, History, Trash2, Archive, FileSpreadsheet, Calculator, CalendarDays, Camera, ImageOff, ClipboardList, CheckCircle, AlertTriangle, Plus, Send, Upload, Search, X, Check, Thermometer, ArrowUpDown, CheckSquare, Square } from 'lucide-react';
+import { FileText, ChevronDown, ChevronRight, Loader2, Eye, Download, Filter, History, Trash2, Archive, Calculator, CalendarDays, Camera, ImageOff, CheckCircle, Plus, Send, Upload, Search, X, Check, Thermometer, ArrowUpDown, CheckSquare, Square } from 'lucide-react';
 import EmptyState from '../ui/EmptyState';
 import { useReveal } from '../../hooks/useReveal';
-import { avatarColorFor } from '../../utils/avatar';
+import DateBlock from '../ui/DateBlock';
+import PageHead from '../ui/PageHead';
 import { countArchivedAttendance, isLegacyAttendance } from '../../utils/helpers';
 
 const NAMA_BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -18,6 +19,14 @@ const pctHadir = (h) => { const t = h?.stats?.total || 0; return t ? (h.stats.pr
 // Jumlah kartu sesi per tahap. Sisa daftar dimuat otomatis saat digulir ke bawah,
 // supaya riwayat bertahun-tahun tidak dirender sekaligus (tetap ringan di HP).
 const PAGE_SIZE = 12;
+
+const HARI = ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'];
+// "2026-06-11" dibaca sebagai tanggal LOKAL (new Date(iso) = UTC, bisa mundur sehari).
+const tanggalLokal = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(iso);
+  return isNaN(d) ? null : d;
+};
 
 /**
  * Thumbnail foto sesi.
@@ -38,35 +47,35 @@ function SessionThumb({ item, loadPhoto }) {
   }, [item, punyaFoto, src, loadPhoto]);
 
   if (!punyaFoto) {
-    return <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60"><ImageOff size={11}/> Belum ada foto</span>;
+    return <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60"><ImageOff size={11}/> Belum ada foto</span>;
   }
   if (!src) {
     return (
       <span className="inline-flex items-center gap-2">
         <span className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0"><Loader2 className="animate-spin text-gray-400" size={12}/></span>
-        <span className="text-[10px] font-bold text-gray-400 dark:text-gray-500">Memuat foto…</span>
+        <span className="text-xs font-bold text-gray-400 dark:text-gray-500">Memuat foto…</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-2">
       <img src={src} alt="Foto kegiatan" loading="lazy" className="w-9 h-9 rounded-lg object-cover ring-1 ring-gray-200 dark:ring-gray-700 shrink-0" />
-      <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400"><Camera size={11}/> Foto</span>
+      <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-1 rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-400"><Camera size={11}/> Foto</span>
     </span>
   );
 }
 
 export default function HistoryTab({
-  isLaporanBulananOpen, setIsLaporanBulananOpen, setShowBulananMonthModal,
+  setShowBulananMonthModal,
   bulananMonth, bulananYear, setBulananYear, setShowBulananGroupModal,
   bulananGroup, generateLaporanBulananPDF, isGeneratingPDF,
-  isLaporanSemesterOpen, setIsLaporanSemesterOpen, setShowSemesterModal,
+  setShowSemesterModal,
   selectedSemester, semesterYear, setSemesterYear, setShowSemesterGroupModal,
   semesterGroup, generateSemesterPDF, filteredHistory, setShowHistoryGroupFilter,
   historyFilterGroup, historyFilterYear, setHistoryFilterYear,
-  historyFilterMonth, setHistoryFilterMonth, textColor, cardColor,
+  historyFilterMonth, setHistoryFilterMonth,
   handleEditHistory, handleDeleteHistory, onExportSiks, onImportSiksResult,
-  isRekapOpen, setIsRekapOpen, rekapMonth, rekapYear, setRekapYear, setShowRekapMonthModal, handleBuildRekap,
+  rekapMonth, rekapYear, setRekapYear, setShowRekapMonthModal, handleBuildRekap,
   historyCoverage, handleInputKelompok, loadPhoto, onDeleteMany
 }) {
   const listRef = useReveal({ deps: [filteredHistory.length, historyFilterMonth, historyFilterGroup], stagger: 0.045, y: 16 });
@@ -121,248 +130,218 @@ export default function HistoryTab({
     return () => io.disconnect();
   }, [listKey, searchedHistory.length, muatLagi]);
 
+  // Laporan: tiga jenis cetak dalam satu panel bersegmen (dulu tiga akordeon terpisah).
+  const [laporanOpen, setLaporanOpen] = useState(false);
+  const [jenisLaporan, setJenisLaporan] = useState('bulanan');
+  const perBulan = historyCoverage?.perBulan || [];
+  const totalKelompok = historyCoverage?.total || 0;
+  const field = 'h-11 px-3 rounded-[10px] border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm font-semibold text-gray-800 dark:text-gray-100 outline-none focus:ring-2 focus:ring-dongker-500';
+  const pickBtn = `${field} flex items-center justify-between gap-2 text-left hover:bg-gray-50 dark:hover:bg-gray-800 transition`;
+  const btnSec = 'h-11 rounded-[10px] border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-100 font-bold text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60';
+  const btnPri = 'h-11 rounded-[10px] bg-dongker-600 hover:bg-dongker-700 text-white dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 font-bold text-sm transition flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60';
+
   return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4 items-start">
-            {/* --- LAPORAN BULANAN --- */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
-                 <button onClick={() => setIsLaporanBulananOpen(!isLaporanBulananOpen)} className="w-full flex items-center justify-between p-4 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                     <div className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-white">
-                         <FileText size={18} className="text-orange-600"/> Cetak Laporan Bulanan
-                     </div>
-                     <ChevronDown size={18} className={`text-gray-400 transition-transform duration-300 ${isLaporanBulananOpen ? 'rotate-180' : ''}`} />
-                 </button>
+    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4">
 
-                 <div className={`transition-all duration-300 ease-in-out ${isLaporanBulananOpen ? 'max-h-[500px] opacity-100 p-4 pt-0' : 'max-h-0 opacity-0 overflow-hidden px-4'}`}>
-                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                         <button onClick={() => setShowBulananMonthModal(true)} className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none hover:ring-2 hover:ring-blue-500 flex justify-between items-center text-left">
-                             <span>{NAMA_BULAN[bulananMonth]}</span>
-                             <ChevronDown size={14} className="text-gray-400 shrink-0"/>
-                         </button>
-                         <input type="number" className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none focus:ring-2 focus:ring-blue-500" value={bulananYear} onChange={(e) => setBulananYear(e.target.value)} placeholder="Tahun" />
-
-                         <button onClick={() => setShowBulananGroupModal(true)} className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none hover:ring-2 hover:ring-blue-500 col-span-2 sm:col-span-2 flex justify-between items-center text-left truncate">
-                             <span className="truncate">{bulananGroup}</span>
-                             <ChevronDown size={14} className="text-gray-400 shrink-0 ml-2"/>
-                         </button>
-
-                         <button onClick={() => generateLaporanBulananPDF('preview')} disabled={isGeneratingPDF} className="col-span-1 sm:col-span-2 bg-blue-50 text-blue-600 rounded-xl font-bold hover:bg-blue-100 transition flex justify-center items-center gap-2 text-xs py-3 dark:bg-blue-900/30 dark:text-blue-400">
-                             {isGeneratingPDF ? <Loader2 className="animate-spin" size={14}/> : <Eye size={14}/>} Preview
-                         </button>
-                         <button onClick={() => generateLaporanBulananPDF('download')} disabled={isGeneratingPDF} className="col-span-1 sm:col-span-2 bg-orange-600 text-white rounded-xl font-bold shadow-lg shadow-orange-600/30 hover:bg-orange-700 transition flex justify-center items-center gap-2 text-xs py-3">
-                             {isGeneratingPDF ? <Loader2 className="animate-spin" size={14}/> : <Download size={14}/>} Unduh
-                         </button>
-                     </div>
-                 </div>
-            </div>
-
-            {/* --- LAPORAN SEMESTER --- */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
-                 <button onClick={() => setIsLaporanSemesterOpen(!isLaporanSemesterOpen)} className="w-full flex items-center justify-between p-4 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                     <div className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-white">
-                         <FileBadge size={18} className="text-blue-600"/> Cetak Laporan Semester
-                     </div>
-                     <ChevronDown size={18} className={`text-gray-400 transition-transform duration-300 ${isLaporanSemesterOpen ? 'rotate-180' : ''}`} />
-                 </button>
-
-                 <div className={`transition-all duration-300 ease-in-out ${isLaporanSemesterOpen ? 'max-h-[500px] opacity-100 p-4 pt-0' : 'max-h-0 opacity-0 overflow-hidden px-4'}`}>
-                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                         <button onClick={() => setShowSemesterModal(true)} className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none hover:ring-2 hover:ring-blue-500 flex justify-between items-center text-left">
-                             <span>{selectedSemester === 1 ? 'Sem 1 (Jan-Jun)' : 'Sem 2 (Jul-Des)'}</span>
-                             <ChevronDown size={14} className="text-gray-400 shrink-0"/>
-                         </button>
-                         <input type="number" className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none focus:ring-2 focus:ring-blue-500" value={semesterYear} onChange={(e) => setSemesterYear(e.target.value)} placeholder="Tahun" />
-
-                         <button onClick={() => setShowSemesterGroupModal(true)} className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none hover:ring-2 hover:ring-blue-500 col-span-2 sm:col-span-2 flex justify-between items-center text-left truncate">
-                             <span className="truncate">{semesterGroup}</span>
-                             <ChevronDown size={14} className="text-gray-400 shrink-0 ml-2"/>
-                         </button>
-
-                         <button onClick={() => generateSemesterPDF('preview')} disabled={isGeneratingPDF} className="col-span-1 sm:col-span-2 bg-blue-50 text-blue-600 rounded-xl font-bold hover:bg-blue-100 transition flex justify-center items-center gap-2 text-xs py-3 dark:bg-blue-900/30 dark:text-blue-400">
-                             {isGeneratingPDF ? <Loader2 className="animate-spin" size={14}/> : <Eye size={14}/>} Preview
-                         </button>
-                         <button onClick={() => generateSemesterPDF('download')} disabled={isGeneratingPDF} className="col-span-1 sm:col-span-2 bg-blue-600 text-white rounded-xl font-bold shadow-lg shadow-blue-600/30 hover:bg-blue-700 transition flex justify-center items-center gap-2 text-xs py-3">
-                             {isGeneratingPDF ? <Loader2 className="animate-spin" size={14}/> : <Download size={14}/>} Unduh
-                         </button>
-                     </div>
-                 </div>
-            </div>
-
-            {/* --- REKAP KECAMATAN (EXCEL) --- */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden lg:col-span-2">
-                 <button onClick={() => setIsRekapOpen(!isRekapOpen)} className="w-full flex items-center justify-between p-4 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                     <div className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-white">
-                         <FileSpreadsheet size={18} className="text-emerald-600"/> Rekap Kecamatan (Excel)
-                         <span className="hidden sm:inline text-[10px] font-normal text-gray-400">· baris data Anda untuk sheet rekap koordinator</span>
-                     </div>
-                     <ChevronDown size={18} className={`text-gray-400 transition-transform duration-300 ${isRekapOpen ? 'rotate-180' : ''}`} />
-                 </button>
-
-                 <div className={`transition-all duration-300 ease-in-out ${isRekapOpen ? 'max-h-[500px] opacity-100 p-4 pt-0' : 'max-h-0 opacity-0 overflow-hidden px-4'}`}>
-                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                         <button onClick={() => setShowRekapMonthModal(true)} className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none hover:ring-2 hover:ring-emerald-500 flex justify-between items-center text-left">
-                             <span>{NAMA_BULAN[rekapMonth]}</span>
-                             <ChevronDown size={14} className="text-gray-400 shrink-0"/>
-                         </button>
-                         <input type="number" className="p-3 rounded-xl border bg-gray-50 dark:bg-gray-800 dark:border-gray-700 text-xs font-bold dark:text-white outline-none focus:ring-2 focus:ring-emerald-500" value={rekapYear} onChange={(e) => setRekapYear(e.target.value)} placeholder="Tahun" />
-                         <button onClick={handleBuildRekap} className="col-span-2 bg-emerald-600 text-white rounded-xl font-bold shadow-lg shadow-emerald-600/30 hover:bg-emerald-700 transition flex justify-center items-center gap-2 text-xs py-3">
-                             <Calculator size={14}/> Hitung &amp; Pratinjau Rekap
-                         </button>
-                     </div>
-                     <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-2">Dihitung dari sesi yang sudah diarsipkan ke Riwayat. Hasilnya bisa dikoreksi dulu, lalu diunduh sebagai Excel format resmi atau disalin untuk ditempel ke sheet kecamatan.</p>
-                 </div>
-            </div>
-        </div>
-
-        <div className="bg-white dark:bg-gray-900 rounded-2xl p-4 shadow-sm border border-gray-100 dark:border-gray-800 sticky top-[70px] z-30 mb-4 flex flex-col gap-3">
-            <input ref={importSiksRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { if (e.target.files && e.target.files[0]) onImportSiksResult(e.target.files[0]); e.target.value = ""; }} />
-            <div className="flex items-center justify-between gap-2">
-                 <h3 className="font-bold text-gray-800 dark:text-white flex items-center gap-2 text-sm"><Filter size={16} className="text-blue-600"/> Filter Sesi</h3>
-                 <div className="flex items-center gap-2 shrink-0">
-                    <button onClick={() => importSiksRef.current && importSiksRef.current.click()} title="Tandai sesi yang sudah diinput bot SIKS-NG (pilih status-sudah-*.json dari p2k2-siks-bot)" className="inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100 active:scale-[0.97] transition dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-900"><Upload size={11}/> Impor Hasil Bot</button>
-                    <span className="text-[10px] bg-blue-50 text-blue-600 px-2.5 py-0.5 rounded-full font-extrabold border border-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800">{searchedHistory.length} Sesi Ditemukan</span>
-                 </div>
-            </div>
-
-            {/* Pencarian: kelompok, materi, atau nama KPM yang ikut di sesi */}
-            <div className="flex items-center px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus-within:ring-2 focus-within:ring-blue-500">
-                <Search size={16} className="text-gray-400 mr-2.5 shrink-0" />
-                <input type="search" inputMode="search" aria-label="Cari riwayat: kelompok, materi, atau nama KPM" placeholder="Cari kelompok, materi, atau nama KPM..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} className="bg-transparent border-none outline-none w-full text-xs font-medium text-gray-700 dark:text-white placeholder-gray-400" />
-                {historySearch && (
-                    <button type="button" onClick={() => setHistorySearch('')} aria-label="Hapus pencarian" title="Hapus pencarian" className="shrink-0 ml-1.5 p-1 rounded-full text-gray-400 hover:bg-gray-200 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200 transition active:scale-90">
-                        <X size={14} />
-                    </button>
-                )}
-            </div>
-
-            <div className="flex gap-2 w-full">
-                <button onClick={() => setShowHistoryGroupFilter(true)} className="flex-1 py-2.5 px-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-bold text-left flex justify-between items-center text-gray-700 dark:text-gray-200 hover:bg-gray-100 transition truncate">
-                    <span className="truncate">{historyFilterGroup}</span>
-                    <ChevronDown size={14} className="shrink-0 text-gray-400 ml-2"/>
+        {/* KEPALA: kalender 12 bulan — tiap petak = berapa kelompok sudah diinput */}
+        <PageHead
+            title="Riwayat"
+            subtitle={`${searchedHistory.length} sesi · ${historyFilterGroup}`}
+            actions={
+                <>
+                <input ref={importSiksRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { if (e.target.files && e.target.files[0]) onImportSiksResult(e.target.files[0]); e.target.value = ""; }} />
+                <button onClick={() => importSiksRef.current && importSiksRef.current.click()} title="Tandai sesi yang sudah diinput bot SIKS-NG (pilih status-sudah-*.json dari p2k2-siks-bot)" aria-label="Impor hasil bot SIKS-NG" className="h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[13px] font-bold inline-flex items-center gap-2 transition active:scale-95">
+                    <Upload size={16}/> <span className="hidden sm:inline">Impor hasil bot</span><span className="sm:hidden">Bot</span>
                 </button>
-                <div className="w-24 shrink-0 relative">
-                    <input type="number" value={historyFilterYear} onChange={(e) => setHistoryFilterYear(e.target.value)} aria-invalid={!tahunValid} title={tahunValid ? "Tahun filter" : "Isi tahun dengan 4 angka, contoh 2026"} className={`w-full py-2.5 px-3 bg-gray-50 dark:bg-gray-800 border rounded-xl text-xs font-bold outline-none focus:ring-2 text-center ${tahunValid ? 'border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 focus:ring-blue-500' : 'border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 focus:ring-red-400'}`} placeholder="Tahun"/>
-                </div>
+                </>
+            }
+        >
+            <div className="mt-4 flex items-center gap-2">
+                <button onClick={() => setHistoryFilterMonth('all')} aria-pressed={historyFilterMonth === 'all'} className={`h-10 px-4 rounded-full text-[13px] font-bold transition ${historyFilterMonth === 'all' ? 'bg-white text-dongker-600' : 'bg-white/[0.08] text-white hover:bg-white/15'}`}>Semua bulan</button>
+                <span className="flex-1" />
+                <label className="text-xs font-bold text-dongker-200" htmlFor="riwayat-tahun">Tahun</label>
+                <input id="riwayat-tahun" type="number" value={historyFilterYear} onChange={(e) => setHistoryFilterYear(e.target.value)} aria-invalid={!tahunValid} title={tahunValid ? "Tahun filter" : "Isi tahun dengan 4 angka, contoh 2026"} className={`w-24 h-10 px-3 rounded-[10px] bg-white/10 text-white font-num font-bold text-lg text-center outline-none focus:ring-2 tabular-nums ${tahunValid ? 'focus:ring-white/60' : 'ring-2 ring-alfa-300'}`} placeholder="Tahun"/>
             </div>
-
-            <div className="flex overflow-x-auto hide-scrollbar gap-2 pb-1" style={{ scrollbarWidth: 'none' }}>
-                <button onClick={() => setHistoryFilterMonth('all')} className={`shrink-0 px-4 py-2 rounded-full text-[11px] font-bold transition-all border ${historyFilterMonth === 'all' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}`}>Semua Bulan</button>
-                {NAMA_BULAN.map((m, i) => (
-                    <button key={i} onClick={() => setHistoryFilterMonth(i)} className={`shrink-0 px-4 py-2 rounded-full text-[11px] font-bold transition-all border ${historyFilterMonth == i ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}`}>
-                        {m}
-                    </button>
-                ))}
+            <div className="mt-3 grid grid-cols-6 gap-1.5" role="group" aria-label="Pilih bulan">
+                {NAMA_BULAN.map((m, i) => {
+                    const pb = perBulan[i];
+                    const aktif = historyFilterMonth !== 'all' && Number(historyFilterMonth) === i;
+                    const tanda = !pb || pb.belumWaktunya ? '' : pb.jumlah >= totalKelompok ? 'bg-hadir-400' : pb.jumlah === 0 ? 'bg-alfa-400' : 'bg-sakit-300';
+                    return (
+                        <button key={m} onClick={() => setHistoryFilterMonth(i)} aria-pressed={aktif} aria-label={`${m}${pb && !pb.belumWaktunya ? `, ${pb.jumlah} dari ${totalKelompok} kelompok diinput` : ''}`} className={`relative h-14 rounded-[10px] overflow-hidden flex flex-col items-center justify-center transition active:scale-95 ${aktif ? 'bg-white text-dongker-600' : pb?.belumWaktunya ? 'bg-white/[0.04] text-dongker-300' : 'bg-white/[0.08] text-white hover:bg-white/15'}`}>
+                            <span className="text-xs font-bold">{m.slice(0, 3)}</span>
+                            <span className="font-num font-bold text-base leading-none tabular-nums mt-0.5">{pb ? (pb.belumWaktunya ? '–' : `${pb.jumlah}/${totalKelompok}`) : ''}</span>
+                            {tanda && <span className={`absolute bottom-0 inset-x-0 h-[3px] ${tanda}`} />}
+                        </button>
+                    );
+                })}
             </div>
+        </PageHead>
 
-            {/* Urutan tampilan + mode pilih (untuk hapus beberapa sesi sekaligus) */}
-            <div className="flex items-center gap-2">
-                <div className="flex items-center gap-2 flex-1 min-w-0 py-2.5 px-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl">
-                    <ArrowUpDown size={14} className="text-gray-400 shrink-0"/>
-                    <select value={historySort} onChange={(e) => setHistorySort(e.target.value)} aria-label="Urutkan sesi riwayat" className="flex-1 min-w-0 bg-transparent border-none outline-none text-xs font-bold text-gray-700 dark:text-gray-200">
-                        <option value="terbaru">Terbaru dulu</option>
-                        <option value="terlama">Terlama dulu</option>
-                        <option value="kelompok">Nama kelompok (A-Z)</option>
-                        <option value="hadir-terendah">Kehadiran terendah (perlu tindak lanjut)</option>
-                    </select>
-                </div>
-                <button type="button" onClick={() => { setPilihMode(v => !v); setTerpilih(new Set()); }} title={pilihMode ? 'Selesai memilih' : 'Pilih beberapa sesi untuk dihapus sekaligus'} aria-pressed={pilihMode} className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold border transition active:scale-[0.97] ${pilihMode ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
-                    {pilihMode ? <CheckSquare size={13}/> : <Square size={13}/>} {pilihMode ? 'Selesai' : 'Pilih'}
-                </button>
-            </div>
-        </div>
-
-        {/* --- CAPAIAN INPUT: kelompok mana yang sudah & belum diinput --- */}
+        {/* --- CAPAIAN INPUT: kelompok mana yang sudah & belum diinput (bulan terpilih) --- */}
         {historyCoverage && historyCoverage.mode === 'bulan' && (() => {
             const { sudah, belum, total, bulan, year, belumWaktunya } = historyCoverage;
             const pct = total ? Math.round((sudah.length / total) * 100) : 0;
             const tuntas = belum.length === 0;
             return (
-            <div className="bg-white dark:bg-gray-900 rounded-2xl p-4 shadow-sm border border-gray-100 dark:border-gray-800 mb-4">
-                <div className="flex items-center gap-2.5">
-                    <span className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center bg-violet-50 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400"><ClipboardList size={16}/></span>
-                    <div className="flex-1 min-w-0 leading-tight">
-                        <p className="text-sm font-bold text-gray-800 dark:text-white">Capaian Input P2K2</p>
-                        <p className="text-[10px] text-gray-400 dark:text-gray-500">{NAMA_BULAN[bulan]} {year} · seluruh kelompok</p>
+            <section className="bg-white dark:bg-gray-900 rounded-[14px] p-4 border border-gray-200 dark:border-gray-800">
+                <div className="flex items-baseline gap-2">
+                    <b className="font-num text-[34px] font-bold leading-none text-gray-900 dark:text-white tabular-nums">{sudah.length}<span className="text-gray-400 dark:text-gray-500">/{total}</span></b>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-gray-900 dark:text-white">kelompok sudah diinput</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{NAMA_BULAN[bulan]} {year}</p>
                     </div>
-                    <span className={`text-sm font-extrabold shrink-0 ${tuntas ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'}`}>{pct}%</span>
+                    <span className="text-sm font-bold text-gray-500 dark:text-gray-400 tabular-nums">{pct}%</span>
                 </div>
-
-                <div className="flex items-baseline gap-1.5 mt-3">
-                    <b className="text-3xl font-extrabold text-gray-800 dark:text-white tracking-tight tabular-nums">{sudah.length}</b>
-                    <span className="text-xs text-gray-500 dark:text-gray-400">dari {total} kelompok sudah diinput</span>
-                </div>
-                <div className="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 mt-2 overflow-hidden">
-                    <div className={`h-full rounded-full transition-all duration-500 ${tuntas ? 'bg-green-500' : 'bg-amber-500'}`} style={{ width: `${pct}%` }} />
+                <div className="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 mt-3 overflow-hidden">
+                    <div className={`h-full rounded-full transition-all duration-500 ${tuntas ? 'bg-hadir-600 dark:bg-hadir-400' : 'bg-dongker-600 dark:bg-dongker-300'}`} style={{ width: `${pct}%` }} />
                 </div>
 
                 {tuntas ? (
-                    <p className="mt-3 text-[11px] font-bold text-green-700 dark:text-green-400 flex items-center gap-1.5"><CheckCircle size={13}/> Semua kelompok sudah diinput bulan ini.</p>
+                    <p className="mt-3 text-[13px] font-bold text-hadir-700 dark:text-hadir-400 flex items-center gap-1.5"><CheckCircle size={15}/> Semua kelompok sudah diinput bulan ini.</p>
                 ) : (
-                    <div className="mt-3 pt-3 border-t border-dashed border-gray-200 dark:border-gray-700">
-                        <p className="text-[11px] font-extrabold text-amber-700 dark:text-amber-400 flex items-center gap-1.5 mb-2">
-                            <AlertTriangle size={12}/> Belum diinput ({belum.length})
-                            {belumWaktunya && <span className="font-medium text-gray-400 dark:text-gray-500">· bulan ini belum berjalan</span>}
+                    <div className="mt-4">
+                        <p className="text-[13px] font-bold text-gray-900 dark:text-white mb-2">
+                            Belum diinput ({belum.length})
+                            {belumWaktunya && <span className="font-medium text-gray-500 dark:text-gray-400"> · bulan ini belum berjalan</span>}
                         </p>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-2">
                             {belum.map(g => (
-                                <button key={g} onClick={() => handleInputKelompok(g)} title={`Buka tab Input untuk ${g}`} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 active:scale-[0.97] transition dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-900 dark:hover:bg-amber-900/40">
-                                    <span className="truncate max-w-[190px]">{g}</span><Plus size={12} className="opacity-60 shrink-0"/>
+                                <button key={g} onClick={() => handleInputKelompok(g)} title={`Buka tab Input untuk ${g}`} className="h-10 inline-flex items-center gap-1.5 px-3 rounded-[10px] text-[13px] font-bold border border-gray-200 text-gray-800 hover:border-dongker-600 hover:text-dongker-600 active:scale-[0.97] transition dark:border-gray-700 dark:text-gray-100 dark:hover:border-dongker-300 dark:hover:text-dongker-300">
+                                    <span className="truncate max-w-[190px]">{g}</span><Plus size={15} className="shrink-0"/>
                                 </button>
                             ))}
                         </div>
-                        <p className="mt-2 text-[10px] text-gray-400 dark:text-gray-500">Ketuk kelompok untuk langsung membukanya di tab Input.</p>
+                        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Ketuk kelompok untuk langsung membukanya di tab Input.</p>
                     </div>
                 )}
 
                 {sudah.length > 0 && (
-                    <div className="mt-3 pt-3 border-t border-dashed border-gray-200 dark:border-gray-700">
-                        <button onClick={() => setShowSudah(!showSudah)} className="w-full flex items-center gap-1.5 text-[11px] font-extrabold text-green-700 dark:text-green-400">
-                            <CheckCircle size={12}/> Sudah diinput ({sudah.length})
-                            <ChevronDown size={13} className={`ml-auto text-gray-400 transition-transform ${showSudah ? 'rotate-180' : ''}`}/>
+                    <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-800">
+                        <button onClick={() => setShowSudah(!showSudah)} aria-expanded={showSudah} className="w-full min-h-[40px] flex items-center gap-1.5 text-[13px] font-bold text-gray-600 dark:text-gray-300">
+                            <CheckCircle size={15} className="text-hadir-600 dark:text-hadir-400"/> Sudah diinput ({sudah.length})
+                            <ChevronDown size={16} className={`ml-auto text-gray-400 transition-transform ${showSudah ? 'rotate-180' : ''}`}/>
                         </button>
                         {showSudah && (
                             <div className="flex flex-wrap gap-1.5 mt-2">
                                 {sudah.map(s => (
-                                    <span key={s.group} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-900">
+                                    <span key={s.group} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200">
                                         <span className="truncate max-w-[190px]">{s.group}</span>
-                                        <i className="not-italic font-semibold opacity-60">{tanggalPendek(s.date)}</i>
+                                        <i className="not-italic font-semibold text-gray-500 dark:text-gray-400">{tanggalPendek(s.date)}</i>
                                     </span>
                                 ))}
                             </div>
                         )}
                     </div>
                 )}
-            </div>
+            </section>
             );
         })()}
 
-        {historyCoverage && historyCoverage.mode === 'tahun' && (
-            <div className="bg-white dark:bg-gray-900 rounded-2xl p-4 shadow-sm border border-gray-100 dark:border-gray-800 mb-4">
-                <div className="flex items-center gap-2.5 mb-3">
-                    <span className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center bg-violet-50 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400"><ClipboardList size={16}/></span>
-                    <div className="flex-1 min-w-0 leading-tight">
-                        <p className="text-sm font-bold text-gray-800 dark:text-white">Capaian Input P2K2</p>
-                        <p className="text-[10px] text-gray-400 dark:text-gray-500">Ringkasan {historyCoverage.year} · ketuk bulan untuk merinci</p>
+        {/* --- CETAK LAPORAN: Bulanan / Semester / Rekap Kecamatan --- */}
+        <section className="bg-white dark:bg-gray-900 rounded-[14px] border border-gray-200 dark:border-gray-800">
+            <button onClick={() => setLaporanOpen(v => !v)} aria-expanded={laporanOpen} className="w-full min-h-[56px] flex items-center gap-3 px-4 text-left">
+                <FileText size={19} className="text-dongker-600 dark:text-dongker-300 shrink-0"/>
+                <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-bold text-gray-900 dark:text-white">Cetak laporan</span>
+                    <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">Bulanan · Semester · Rekap Kecamatan (Excel)</span>
+                </span>
+                <ChevronDown size={18} className={`text-gray-400 shrink-0 transition-transform duration-300 ${laporanOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {laporanOpen && (
+            <div className="px-4 pb-4 space-y-3 animate-in fade-in">
+                <div className="grid grid-cols-3 p-1 rounded-xl bg-gray-100 dark:bg-gray-800" role="tablist" aria-label="Jenis laporan">
+                    {[['bulanan', 'Bulanan'], ['semester', 'Semester'], ['rekap', 'Rekap Kec.']].map(([k, l]) => (
+                        <button key={k} role="tab" aria-selected={jenisLaporan === k} onClick={() => setJenisLaporan(k)} className={`h-10 rounded-[10px] text-[13px] font-bold transition ${jenisLaporan === k ? 'bg-white text-dongker-600 shadow-sm dark:bg-gray-950 dark:text-dongker-200' : 'text-gray-600 dark:text-gray-300'}`}>{l}</button>
+                    ))}
+                </div>
+
+                {jenisLaporan === 'bulanan' && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button onClick={() => setShowBulananMonthModal(true)} className={pickBtn}>
+                            <span>{NAMA_BULAN[bulananMonth]}</span><ChevronDown size={16} className="text-gray-400 shrink-0"/>
+                        </button>
+                        <input type="number" aria-label="Tahun laporan bulanan" className={`${field} font-num text-base tabular-nums`} value={bulananYear} onChange={(e) => setBulananYear(e.target.value)} placeholder="Tahun" />
+                        <button onClick={() => setShowBulananGroupModal(true)} className={`${pickBtn} col-span-2`}>
+                            <span className="truncate">{bulananGroup}</span><ChevronDown size={16} className="text-gray-400 shrink-0"/>
+                        </button>
+                        <button onClick={() => generateLaporanBulananPDF('preview')} disabled={isGeneratingPDF} className={`${btnSec} sm:col-span-2`}>
+                            {isGeneratingPDF ? <Loader2 className="animate-spin" size={16}/> : <Eye size={16}/>} Preview
+                        </button>
+                        <button onClick={() => generateLaporanBulananPDF('download')} disabled={isGeneratingPDF} className={`${btnPri} sm:col-span-2`}>
+                            {isGeneratingPDF ? <Loader2 className="animate-spin" size={16}/> : <Download size={16}/>} Unduh PDF
+                        </button>
                     </div>
-                </div>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                    {historyCoverage.perBulan.map(b => {
-                        const lengkap = b.jumlah >= historyCoverage.total;
-                        const gaya = b.belumWaktunya
-                            ? 'bg-gray-50 text-gray-300 border-gray-100 dark:bg-gray-800/40 dark:text-gray-600 dark:border-gray-800'
-                            : lengkap ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100 dark:bg-green-900/20 dark:text-green-400 dark:border-green-900'
-                            : b.jumlah === 0 ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-400 dark:border-red-900'
-                            : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-900';
-                        return (
-                            <button key={b.bulan} onClick={() => setHistoryFilterMonth(b.bulan)} className={`p-2 rounded-xl border text-center transition active:scale-[0.97] ${gaya}`}>
-                                <p className="text-[9.5px] font-bold uppercase tracking-wide opacity-70">{NAMA_BULAN[b.bulan].slice(0, 3)}</p>
-                                <p className="text-[11px] font-extrabold tabular-nums">{b.belumWaktunya ? '–' : `${b.jumlah}/${historyCoverage.total}`}</p>
+                )}
+
+                {jenisLaporan === 'semester' && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button onClick={() => setShowSemesterModal(true)} className={pickBtn}>
+                            <span>{selectedSemester === 1 ? 'Sem 1 (Jan-Jun)' : 'Sem 2 (Jul-Des)'}</span><ChevronDown size={16} className="text-gray-400 shrink-0"/>
+                        </button>
+                        <input type="number" aria-label="Tahun laporan semester" className={`${field} font-num text-base tabular-nums`} value={semesterYear} onChange={(e) => setSemesterYear(e.target.value)} placeholder="Tahun" />
+                        <button onClick={() => setShowSemesterGroupModal(true)} className={`${pickBtn} col-span-2`}>
+                            <span className="truncate">{semesterGroup}</span><ChevronDown size={16} className="text-gray-400 shrink-0"/>
+                        </button>
+                        <button onClick={() => generateSemesterPDF('preview')} disabled={isGeneratingPDF} className={`${btnSec} sm:col-span-2`}>
+                            {isGeneratingPDF ? <Loader2 className="animate-spin" size={16}/> : <Eye size={16}/>} Preview
+                        </button>
+                        <button onClick={() => generateSemesterPDF('download')} disabled={isGeneratingPDF} className={`${btnPri} sm:col-span-2`}>
+                            {isGeneratingPDF ? <Loader2 className="animate-spin" size={16}/> : <Download size={16}/>} Unduh PDF
+                        </button>
+                    </div>
+                )}
+
+                {jenisLaporan === 'rekap' && (
+                    <>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <button onClick={() => setShowRekapMonthModal(true)} className={pickBtn}>
+                                <span>{NAMA_BULAN[rekapMonth]}</span><ChevronDown size={16} className="text-gray-400 shrink-0"/>
                             </button>
-                        );
-                    })}
-                </div>
+                            <input type="number" aria-label="Tahun rekap kecamatan" className={`${field} font-num text-base tabular-nums`} value={rekapYear} onChange={(e) => setRekapYear(e.target.value)} placeholder="Tahun" />
+                            <button onClick={handleBuildRekap} className={`${btnPri} col-span-2`}>
+                                <Calculator size={16}/> Hitung &amp; pratinjau rekap
+                            </button>
+                        </div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Baris data Anda untuk sheet rekap koordinator. Dihitung dari sesi yang sudah diarsipkan ke Riwayat; bisa dikoreksi dulu, lalu diunduh sebagai Excel format resmi atau disalin ke sheet kecamatan.</p>
+                    </>
+                )}
             </div>
-        )}
+            )}
+        </section>
+
+        {/* --- SARING SESI: cari, kelompok, urutan, mode pilih --- */}
+        <div className="sticky top-0 z-30 -mx-4 px-4 md:-mx-8 md:px-8 py-2 bg-gray-50 dark:bg-gray-950 flex flex-col gap-2">
+            {/* Pencarian: kelompok, materi, atau nama KPM yang ikut di sesi */}
+            <div className="flex items-center h-12 px-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 focus-within:ring-2 focus-within:ring-dongker-500">
+                <Search size={18} className="text-gray-400 mr-2.5 shrink-0" />
+                <input type="search" inputMode="search" aria-label="Cari riwayat: kelompok, materi, atau nama KPM" placeholder="Cari kelompok, materi, atau nama KPM" value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} className="bg-transparent border-none outline-none w-full text-[15px] text-gray-900 dark:text-white placeholder-gray-400" />
+                {historySearch && (
+                    <button type="button" onClick={() => setHistorySearch('')} aria-label="Hapus pencarian" title="Hapus pencarian" className="shrink-0 ml-1.5 w-9 h-9 flex items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition active:scale-90">
+                        <X size={16} />
+                    </button>
+                )}
+            </div>
+
+            <div className="flex gap-2">
+                <button onClick={() => setShowHistoryGroupFilter(true)} className={`${pickBtn} flex-1 min-w-0`} aria-label={`Saring kelompok, sekarang ${historyFilterGroup}`}>
+                    <span className="truncate">{historyFilterGroup}</span><ChevronDown size={16} className="shrink-0 text-gray-400"/>
+                </button>
+                <div className={`${field} flex items-center gap-1.5 w-[136px] sm:w-48 shrink-0`}>
+                    <ArrowUpDown size={15} className="text-gray-400 shrink-0"/>
+                    <select value={historySort} onChange={(e) => setHistorySort(e.target.value)} aria-label="Urutkan sesi riwayat" className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm font-semibold text-gray-800 dark:text-gray-100 dark:bg-gray-900">
+                        <option value="terbaru">Terbaru</option>
+                        <option value="terlama">Terlama</option>
+                        <option value="kelompok">Kelompok A–Z</option>
+                        <option value="hadir-terendah">Hadir terendah</option>
+                    </select>
+                </div>
+                <button type="button" onClick={() => { setPilihMode(v => !v); setTerpilih(new Set()); }} title={pilihMode ? 'Selesai memilih' : 'Pilih beberapa sesi untuk dihapus sekaligus'} aria-label={pilihMode ? 'Selesai memilih' : 'Pilih sesi'} aria-pressed={pilihMode} className={`shrink-0 h-11 min-w-[44px] justify-center inline-flex items-center gap-1.5 px-3 rounded-[10px] text-sm font-bold border transition active:scale-[0.97] ${pilihMode ? 'bg-dongker-600 text-white border-dongker-600 dark:bg-dongker-300 dark:text-dongker-950 dark:border-dongker-300' : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'}`}>
+                    {pilihMode ? <CheckSquare size={16}/> : <Square size={16}/>} <span className="hidden min-[400px]:inline">{pilihMode ? 'Selesai' : 'Pilih'}</span>
+                </button>
+            </div>
+        </div>
 
         {!tahunValid ? (
             <EmptyState
@@ -373,7 +352,7 @@ export default function HistoryTab({
         ) : filteredHistory.length === 0 ? (
             <EmptyState
                 title="Belum Ada Riwayat"
-                description={"Tidak ada sesi pertemuan pada filter ini.\nCoba ganti tahun/bulan/kelompok, atau arsipkan sesi\ndari tab Input (menu Tools > Selesai & Reset)."}
+                description={"Tidak ada sesi pertemuan pada filter ini.\nCoba ganti tahun/bulan/kelompok, atau simpan sesi\ndari tab Input (tombol Simpan sesi)."}
                 icons={[Filter, History, Archive]}
             />
         ) : searchedHistory.length === 0 ? (
@@ -383,87 +362,92 @@ export default function HistoryTab({
                 icons={[Search, Filter, History]}
             />
         ) : (
-        <div ref={listRef} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div ref={listRef} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {shownHistory.map(h => {
-                const pct = h.stats.total ? Math.round((h.stats.present / h.stats.total) * 100) : 0;
+                const st = h.stats || { present: 0, total: 0 };
+                const pct = st.total ? Math.round((st.present / st.total) * 100) : 0;
                 const dipilih = terpilih.has(String(h.id));
                 // Rincian tri-state dari baris yang diarsipkan (details[].status).
                 const att = countArchivedAttendance(h.details);
                 const legacy = Array.isArray(h.details) && h.details.length > 0 && h.details.some(isLegacyAttendance);
+                const tgl = tanggalLokal(h.date);
+                const lebar = (n) => `${att.total ? (n / att.total) * 100 : 0}%`;
                 return (
-                <div key={h.id} role={pilihMode ? 'checkbox' : 'button'} aria-checked={pilihMode ? dipilih : undefined} tabIndex={0} onClick={() => (pilihMode ? togglePilih(h.id) : handleEditHistory(h))} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pilihMode) togglePilih(h.id); else handleEditHistory(h); } }} className={`group p-5 rounded-2xl ${cardColor} shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:border-blue-200 dark:hover:border-blue-900 flex flex-col gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${dipilih ? 'ring-2 ring-blue-500 border-blue-300 dark:border-blue-700' : ''}`}>
-                    {/* Header: avatar kelompok + nama + tanggal chip */}
+                <article key={h.id} role={pilihMode ? 'checkbox' : 'button'} aria-checked={pilihMode ? dipilih : undefined} tabIndex={0} onClick={() => (pilihMode ? togglePilih(h.id) : handleEditHistory(h))} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pilihMode) togglePilih(h.id); else handleEditHistory(h); } }} className={`group p-4 rounded-[14px] bg-white dark:bg-gray-900 border transition-colors flex flex-col gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-dongker-500 ${dipilih ? 'border-dongker-600 ring-1 ring-dongker-600 dark:border-dongker-300 dark:ring-dongker-300' : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'}`}>
                     <div className="flex items-start gap-3">
-                        <div className={`w-11 h-11 rounded-xl ${avatarColorFor(h.groupName)} flex items-center justify-center shrink-0 shadow-sm`}>
-                            <span className="text-sm font-extrabold tracking-tight">{h.groupName.charAt(0).toUpperCase()}</span>
-                        </div>
+                        {tgl
+                            ? <DateBlock day={String(tgl.getDate()).padStart(2, '0')} label={HARI[tgl.getDay()]} />
+                            : <div className="w-14 shrink-0" aria-hidden="true" />}
                         <div className="flex-1 min-w-0">
-                            <h3 className={`font-bold text-base leading-tight truncate ${textColor}`}>{h.groupName}</h3>
-                            <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
-                                <CalendarDays size={11} className="shrink-0"/> {formatTanggal(h.date)}
-                            </span>
-                            {h.siks === 'sudah' && (
-                                <span className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-900" title="Sesi ini sudah ditandai diinput ke SIKS-NG"><CheckCircle size={11}/> Sudah SIKS</span>
-                            )}
+                            <h3 className="font-bold text-base leading-tight text-gray-900 dark:text-white truncate">{h.groupName}</h3>
+                            <p className="text-[13px] text-gray-500 dark:text-gray-400 mt-0.5">{formatTanggal(h.date)}</p>
+                            <p className="text-[13px] text-gray-600 dark:text-gray-300 line-clamp-1 mt-0.5">{h.materi || '—'}</p>
                         </div>
                         {pilihMode ? (
-                            <span className={`shrink-0 rounded-lg p-1.5 transition ${dipilih ? 'text-blue-600 dark:text-blue-400' : 'text-gray-300 dark:text-gray-600'}`} aria-hidden="true">
-                                {dipilih ? <CheckSquare size={20} /> : <Square size={20} />}
+                            <span className={`shrink-0 p-1.5 transition ${dipilih ? 'text-dongker-600 dark:text-dongker-300' : 'text-gray-300 dark:text-gray-600'}`} aria-hidden="true">
+                                {dipilih ? <CheckSquare size={22} /> : <Square size={22} />}
                             </span>
                         ) : (
-                        <div className="flex items-center gap-0.5 shrink-0 -mt-1 -mr-1">
-                            <button onClick={(e) => { e.stopPropagation(); onExportSiks(h); }} className="p-2 rounded-lg text-gray-300 dark:text-gray-600 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition" title="Export SIKS-NG (file JSON untuk bot p2k2-siks)" aria-label="Export SIKS-NG"><Send size={15} /></button>
-                            <button onClick={(e) => { e.stopPropagation(); handleDeleteHistory(h.id); }} className="p-2 rounded-lg text-gray-300 dark:text-gray-600 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition" title="Hapus Riwayat" aria-label="Hapus Riwayat"><Trash2 size={15} /></button>
+                        <div className="flex items-center shrink-0 -mt-1 -mr-1.5">
+                            <button onClick={(e) => { e.stopPropagation(); onExportSiks(h); }} className="w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-dongker-600 hover:bg-dongker-50 dark:hover:bg-dongker-900 dark:hover:text-dongker-200 transition" title="Export SIKS-NG (file JSON untuk bot p2k2-siks)" aria-label="Export SIKS-NG"><Send size={17} /></button>
+                            <button onClick={(e) => { e.stopPropagation(); handleDeleteHistory(h.id); }} className="w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-alfa-600 hover:bg-alfa-50 dark:hover:bg-alfa-950 dark:hover:text-alfa-400 transition" title="Hapus Riwayat" aria-label="Hapus Riwayat"><Trash2 size={17} /></button>
                         </div>
                         )}
                     </div>
 
-                    <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 min-h-[2rem]">{h.materi || '—'}</p>
-
                     <div>
-                        <div className="flex items-baseline justify-between mb-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Kehadiran</span>
-                            <span className={`text-sm font-bold tabular-nums ${textColor}`}>{h.stats.present}<span className="text-gray-400 font-medium text-xs">/{h.stats.total}</span>
-                                <span className="ml-1.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400">{pct}%</span>
-                            </span>
+                        <div className="flex items-baseline gap-1.5 mb-1.5">
+                            <span className="font-num font-bold text-2xl leading-none text-gray-900 dark:text-white tabular-nums">{st.present}<span className="text-gray-400 dark:text-gray-500">/{st.total}</span></span>
+                            <span className="text-xs font-bold text-gray-500 dark:text-gray-400">hadir · {pct}%</span>
+                            <span className="flex-1" />
+                            {h.siks === 'sudah' && (
+                                <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-dongker-50 text-dongker-600 dark:bg-dongker-900 dark:text-dongker-200" title="Sesi ini sudah ditandai diinput ke SIKS-NG"><CheckCircle size={13}/> SIKS</span>
+                            )}
                         </div>
-                        <div className="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
-                            <div className="h-full rounded-full bg-green-500 transition-all duration-500" style={{ width: `${pct}%` }}></div>
+                        {/* Bilah tri-state: hadir / sakit / alfa (sesi tanpa rincian: hadir saja) */}
+                        <div className="h-2 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden flex">
+                            {att.total > 0 ? (
+                                <>
+                                    <span className="h-full bg-hadir-600 dark:bg-hadir-400" style={{ width: lebar(att.hadir) }} />
+                                    <span className="h-full bg-sakit-500 dark:bg-sakit-300" style={{ width: lebar(att.sakit) }} />
+                                    <span className="h-full bg-alfa-600 dark:bg-alfa-400" style={{ width: lebar(att.alfa) }} />
+                                </>
+                            ) : (
+                                <span className="h-full bg-hadir-600 dark:bg-hadir-400" style={{ width: `${pct}%` }} />
+                            )}
                         </div>
-
-                        {/* Rincian tri-state — dulu hanya tersimpan, kini terlihat sekilas */}
                         {att.total > 0 && (
-                            <div className="flex flex-wrap items-center gap-1 mt-2">
-                                <span title="Hadir" className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-900 tabular-nums inline-flex items-center gap-1"><Check strokeWidth={3} size={10}/> {att.hadir}</span>
-                                <span title="Sakit" className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-900 tabular-nums inline-flex items-center gap-1"><Thermometer size={10}/> {att.sakit}</span>
-                                <span title="Alfa" className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-red-50 text-red-600 border border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-900 tabular-nums inline-flex items-center gap-1"><X size={10}/> {att.alfa}</span>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs font-bold tabular-nums">
+                                <span title="Hadir" className="inline-flex items-center gap-1 text-hadir-700 dark:text-hadir-400"><Check strokeWidth={3} size={13}/> {att.hadir}</span>
+                                <span title="Sakit" className="inline-flex items-center gap-1 text-sakit-700 dark:text-sakit-300"><Thermometer size={13}/> {att.sakit}</span>
+                                <span title="Alfa" className="inline-flex items-center gap-1 text-alfa-700 dark:text-alfa-400"><X size={13}/> {att.alfa}</span>
                                 {legacy && (
-                                    <span title="Sesi lama: sakit/alfa hanya perkiraan dari data kehadiran (belum ada penandaan sakit/alfa saat diarsipkan)" className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">perkiraan</span>
+                                    <span title="Sesi lama: sakit/alfa hanya perkiraan dari data kehadiran (belum ada penandaan sakit/alfa saat diarsipkan)" className="font-semibold px-1.5 py-0.5 rounded-md bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">perkiraan</span>
                                 )}
                             </div>
                         )}
                     </div>
 
-                    <div className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-gray-800">
+                    <div className="flex items-center justify-between pt-3 border-t border-gray-200 dark:border-gray-800">
                         <SessionThumb item={h} loadPhoto={loadPhoto} />
                         {pilihMode ? (
-                            <span className={`text-[11px] font-bold ${dipilih ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400 dark:text-gray-500'}`}>{dipilih ? 'Dipilih' : 'Ketuk untuk memilih'}</span>
+                            <span className={`text-[13px] font-bold ${dipilih ? 'text-dongker-600 dark:text-dongker-300' : 'text-gray-500 dark:text-gray-400'}`}>{dipilih ? 'Dipilih' : 'Ketuk untuk memilih'}</span>
                         ) : (
-                            <span className="text-[11px] text-gray-400 dark:text-gray-500 group-hover:text-blue-500 transition-colors flex items-center gap-0.5">Ketuk untuk edit <ChevronRight size={13}/></span>
+                            <span className="text-[13px] font-semibold text-gray-500 dark:text-gray-400 group-hover:text-dongker-600 dark:group-hover:text-dongker-300 transition-colors flex items-center gap-0.5">Edit sesi <ChevronRight size={15}/></span>
                         )}
                     </div>
-                </div>
+                </article>
                 );
             })}
 
             {/* Pemuatan bertahap: sisa sesi muncul saat digulir ke bawah */}
             {shownCount < searchedHistory.length && (
                 <div className="col-span-full flex flex-col items-center gap-2 py-6">
-                    <div ref={loadMoreRef} className="flex items-center gap-2 text-gray-400 dark:text-gray-500">
+                    <div ref={loadMoreRef} className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
                         <Loader2 className="animate-spin" size={16}/>
-                        <span className="text-[11px] font-bold">Memuat sesi berikutnya…</span>
+                        <span className="text-[13px] font-bold">Memuat sesi berikutnya…</span>
                     </div>
-                    <button type="button" onClick={muatLagi} className="text-[11px] font-bold text-blue-600 hover:underline dark:text-blue-400">
+                    <button type="button" onClick={muatLagi} className="h-10 px-3 text-[13px] font-bold text-dongker-600 hover:underline dark:text-dongker-300">
                         Muat {Math.min(PAGE_SIZE, searchedHistory.length - shownCount)} sesi lagi ({shownCount}/{searchedHistory.length})
                     </button>
                 </div>
@@ -473,10 +457,10 @@ export default function HistoryTab({
 
         {/* Bilah aksi hapus massal — menempel di bawah supaya terjangkau saat daftar panjang */}
         {pilihMode && (
-            <div className="fixed left-3 right-3 bottom-20 sm:bottom-6 z-40 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 p-3 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-4">
-                <span className="flex-1 min-w-0 text-xs font-bold text-gray-700 dark:text-gray-200 tabular-nums">{terpilih.size} sesi dipilih</span>
-                <button type="button" onClick={() => setTerpilih(new Set(urutHistory.map(h => String(h.id))))} className="shrink-0 px-3 py-2 rounded-xl text-xs font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">Pilih semua ({urutHistory.length})</button>
-                <button type="button" disabled={terpilih.size === 0} onClick={() => { onDeleteMany([...terpilih]); setTerpilih(new Set()); setPilihMode(false); }} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 active:scale-95 shadow-lg shadow-red-600/25 transition disabled:opacity-40 disabled:pointer-events-none disabled:shadow-none"><Trash2 size={13}/> Hapus</button>
+            <div className="fixed left-3 right-3 bottom-[88px] md:left-[272px] md:right-8 md:bottom-6 z-40 bg-white dark:bg-gray-900 rounded-2xl shadow-[0_-8px_20px_-14px_rgba(17,23,38,0.35)] border border-gray-200 dark:border-gray-800 p-3 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-4">
+                <span className="flex-1 min-w-0 text-sm font-bold text-gray-800 dark:text-gray-100 tabular-nums">{terpilih.size} sesi dipilih</span>
+                <button type="button" onClick={() => setTerpilih(new Set(urutHistory.map(h => String(h.id))))} className="shrink-0 h-11 px-3 rounded-[10px] text-[13px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition">Pilih semua ({urutHistory.length})</button>
+                <button type="button" disabled={terpilih.size === 0} onClick={() => { onDeleteMany([...terpilih]); setTerpilih(new Set()); setPilihMode(false); }} className="shrink-0 h-11 inline-flex items-center gap-1.5 px-4 rounded-[10px] text-[13px] font-bold text-white bg-alfa-600 hover:bg-alfa-700 active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none"><Trash2 size={15}/> Hapus</button>
             </div>
         )}
     </div>

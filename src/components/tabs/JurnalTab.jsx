@@ -1,45 +1,48 @@
 import React from 'react';
-import { ChevronDown, StickyNote, Edit2, Trash2, PenLine, BookOpen, Clock } from 'lucide-react';
+import { ChevronDown, StickyNote, Edit2, Trash2, PenLine, BookOpen } from 'lucide-react';
 import EmptyState from '../ui/EmptyState';
+import DateBlock from '../ui/DateBlock';
+import PageHead from '../ui/PageHead';
 import { useReveal } from '../../hooks/useReveal';
-import { avatarColorFor } from '../../utils/avatar';
 
-// Format tanggal relatif untuk timestamp catatan (id-ID).
-// Dipakai di chip kecil "2 jam lalu" / "kemarin" / "12 Jul 2026".
-const formatRelativeTime = (ts) => {
-  if (!ts) return null;
-  const diff = Date.now() - ts;
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return 'baru saja';
-  if (min < 60) return `${min} menit lalu`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} jam lalu`;
-  const day = Math.floor(hr / 24);
-  if (day === 1) return 'kemarin';
-  if (day < 7) return `${day} hari lalu`;
-  return new Date(ts).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-};
+const HARI = ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'];
 
-const formatFullDate = (ts) => (ts
-  ? new Date(ts).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-  : '');
+const formatJam = (ts) => new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
-// Timeline Jurnal — adaptasi pola "timeline" (21st.dev) ke design language app:
-// rel vertikal + avatar inisial berwarna + kartu catatan kuning + chip waktu relatif.
-// Semua interaksi dipertahankan: filter kelompok, edit catatan, hapus catatan.
+// Kunci hari lokal (YYYY-M-D) untuk mengelompokkan catatan per tanggal.
+const kunciHari = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+
+// Jurnal bergaya kalender: catatan dikelompokkan per tanggal, tiap hari dipimpin
+// blok tanggal. Interaksi dipertahankan: filter kelompok, edit, hapus catatan.
 export default function JurnalTab({
-  cardColor, textColor, selectedGroupJurnal, setShowGroupFilter,
+  selectedGroupJurnal, setShowGroupFilter,
   filteredJurnalData, openNoteModal, deleteNote
 }) {
   const listRef = useReveal({ deps: [selectedGroupJurnal, filteredJurnalData.length], stagger: 0.05, y: 16 });
+
+  const hariList = React.useMemo(() => {
+    const urut = [...filteredJurnalData].sort((a, b) => (b.noteUpdatedAt || 0) - (a.noteUpdatedAt || 0));
+    const map = new Map();
+    for (const item of urut) {
+      const k = item.noteUpdatedAt ? kunciHari(item.noteUpdatedAt) : 'tanpa';
+      if (!map.has(k)) map.set(k, { key: k, ts: item.noteUpdatedAt || null, items: [] });
+      map.get(k).items.push(item);
+    }
+    return [...map.values()];
+  }, [filteredJurnalData]);
+
   return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
-      <div className="flex gap-3">
-        <button onClick={() => setShowGroupFilter(true)} className={`flex-1 p-4 rounded-xl flex items-center justify-between ${cardColor} font-bold shadow-sm ${textColor}`}>
-          <span>{selectedGroupJurnal}</span>
-          <ChevronDown size={16} className="text-gray-400" />
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4">
+      <PageHead
+        title="Jurnal"
+        subtitle={`${filteredJurnalData.length} catatan pendamping`}
+      >
+        <button onClick={() => setShowGroupFilter(true)} className="mt-4 h-11 px-4 rounded-full bg-white text-dongker-600 font-bold text-sm inline-flex items-center gap-2 max-w-full active:scale-95 transition" aria-label={`Saring kelompok, sekarang ${selectedGroupJurnal}`}>
+          <span className="truncate">{selectedGroupJurnal}</span>
+          <ChevronDown size={16} className="shrink-0" />
         </button>
-      </div>
+      </PageHead>
+
       {filteredJurnalData.length === 0 ? (
         <EmptyState
           title="Belum Ada Catatan Jurnal"
@@ -47,42 +50,37 @@ export default function JurnalTab({
           icons={[PenLine, StickyNote, BookOpen]}
         />
       ) : (
-        <div className="relative">
-          {/* Rel timeline vertikal */}
-          <div className="absolute left-[22px] top-4 bottom-4 w-0.5 bg-gray-200 dark:bg-gray-800 rounded-full" aria-hidden="true" />
-          <div ref={listRef} className="space-y-4">
-            {filteredJurnalData.map((item) => (
-              <div key={item.id} className="relative flex gap-3.5">
-                {/* Titik avatar di atas rel */}
-                <div className="shrink-0 relative z-10">
-                  <div className={`w-11 h-11 rounded-full ${avatarColorFor(item.name)} flex items-center justify-center ring-4 ring-gray-50 dark:ring-gray-950 shadow-sm`}>
-                    <span className="text-sm font-extrabold tracking-tight">{item.name.charAt(0).toUpperCase()}</span>
+        <div ref={listRef} className="space-y-6">
+          {hariList.map(({ key, ts, items }) => {
+            const d = ts ? new Date(ts) : null;
+            return (
+              <section key={key} className="flex gap-3.5">
+                {d
+                  ? <DateBlock day={String(d.getDate()).padStart(2, '0')} label={HARI[d.getDay()]} />
+                  : <div className="w-14 shrink-0" aria-hidden="true" />}
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-[13px] font-bold text-gray-500 dark:text-gray-400 mb-2.5">
+                    {d ? d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'Tanpa tanggal'}
+                  </h3>
+                  <div className="rounded-[14px] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 divide-y divide-gray-200 dark:divide-gray-800">
+                    {items.map((item) => (
+                      <article key={item.id} className="p-3.5">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-[15px] text-gray-900 dark:text-white truncate">{item.name}</h4>
+                          <span className="shrink-0 text-xs font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 truncate max-w-[45%]">{item.group}</span>
+                          {item.noteUpdatedAt && <span className="text-xs text-gray-500 dark:text-gray-400 tabular-nums shrink-0">{formatJam(item.noteUpdatedAt)}</span>}
+                          <span className="flex-1" />
+                          <button onClick={() => openNoteModal(item.id, item.name, item.note)} aria-label={`Edit catatan ${item.name}`} className="w-9 h-9 -my-1 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 hover:text-dongker-600 dark:hover:bg-gray-800 dark:hover:text-dongker-300 transition active:scale-90"><Edit2 size={15} /></button>
+                          <button onClick={() => deleteNote(item)} aria-label={`Hapus catatan ${item.name}`} className="w-9 h-9 -my-1 rounded-lg flex items-center justify-center text-gray-500 hover:bg-alfa-50 hover:text-alfa-600 dark:hover:bg-alfa-950 dark:hover:text-alfa-400 transition active:scale-90"><Trash2 size={15} /></button>
+                        </div>
+                        <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed mt-1.5 whitespace-pre-line">{item.note}</p>
+                      </article>
+                    ))}
                   </div>
                 </div>
-                {/* Kartu catatan */}
-                <div className="flex-1 min-w-0 bg-yellow-50 dark:bg-yellow-900/10 border border-yellow-100 dark:border-yellow-900/30 p-4 rounded-2xl relative transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-yellow-500/10">
-                  <div className="flex items-start justify-between gap-2 mb-1.5">
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-gray-900 dark:text-yellow-100 truncate">{item.name}</h3>
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-gray-400 dark:text-gray-500 mt-0.5">
-                        <span className="bg-white dark:bg-gray-900/60 border border-yellow-100 dark:border-yellow-900/40 px-1.5 py-px rounded-md font-bold text-gray-500 dark:text-gray-400">{item.group}</span>
-                        {formatRelativeTime(item.noteUpdatedAt) && (
-                          <span className="flex items-center gap-1 font-medium" title={formatFullDate(item.noteUpdatedAt)}>
-                            <Clock size={10} /> {formatRelativeTime(item.noteUpdatedAt)}
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex gap-1 shrink-0">
-                      <button onClick={() => openNoteModal(item.id, item.name, item.note)} aria-label={`Edit catatan ${item.name}`} className="p-1.5 text-yellow-600 hover:bg-yellow-100 dark:hover:bg-yellow-900/30 rounded-lg transition active:scale-90"><Edit2 size={14} /></button>
-                      <button onClick={() => deleteNote(item)} aria-label={`Hapus catatan ${item.name}`} className="p-1.5 text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg transition active:scale-90"><Trash2 size={14} /></button>
-                    </div>
-                  </div>
-                  <p className="text-sm italic text-gray-600 dark:text-gray-300 leading-relaxed">&quot;{item.note}&quot;</p>
-                </div>
-              </div>
-            ))}
-          </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>
