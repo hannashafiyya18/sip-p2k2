@@ -14,8 +14,8 @@
     }
   ],
   "start_url": "/",
-  "background_color": "#ffffff",
+  "background_color": "#F3F4F6",
   "display": "standalone",
-  "theme_color": "#2563eb",
+  "theme_color": "#17295E",
   "description": "Aplikasi manajemen data KPM untuk pendamping PKH"
 }
