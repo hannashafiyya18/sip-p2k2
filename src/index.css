@@ -34,6 +34,36 @@
   .dark input, .dark textarea { caret-color: theme('colors.dongker.300'); }
   input[type="number"], input[type="date"], input[type="time"] { font-variant-numeric: tabular-nums; }
   .dark { color-scheme: dark; }
+
+  /* Dropdown <option>: browser TIDAK mewarisi warna dari <select>, sehingga di mode
+     gelap daftar opsi tampil putih menyilaukan dan teksnya nyaris tak terbaca.
+     Dipaksa ikut tema supaya semua <select> di aplikasi konsisten & nyaman dibaca. */
+  select option,
+  select optgroup {
+    background-color: theme('colors.white');
+    color: theme('colors.gray.900');
+  }
+  .dark select option,
+  .dark select optgroup {
+    background-color: theme('colors.gray.800');
+    color: theme('colors.gray.100');
+  }
+  /* Opsi yang sedang aktif diberi aksen dongker supaya jelas mana yang terpilih */
+  select option:checked {
+    background-color: theme('colors.dongker.600');
+    color: #ffffff;
+  }
+  select { cursor: pointer; }
+
+  /* Input tanggal/jam native: di mode gelap Chrome merender ikon kalender/jam &
+     popup picker-nya bertema TERANG, sehingga nyaris tak terlihat di latar gelap.
+     color-scheme memaksa kontrol native ikut tema gelap. */
+  .dark input[type="date"],
+  .dark input[type="time"],
+  .dark input[type="datetime-local"],
+  .dark input[type="month"] {
+    color-scheme: dark;
+  }
 }
 
 @layer utilities {
