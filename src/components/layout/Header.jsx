@@ -1,6 +1,7 @@
 import React from 'react';
 import { Settings, UserX } from 'lucide-react';
 import ViewMenu from './ViewMenu';
+import AppLogo from '../ui/AppLogo';
 
 // Header HP: pita dongker yang menyambung ke kepala halaman tiap tab (PageHead).
 // Di laptop header disembunyikan — navigasi pindah ke SideRail.
@@ -16,9 +17,12 @@ export default function Header({
   return (
     <header className="md:hidden bg-dongker-600 dark:bg-dongker-800 text-white px-4 pt-3 pb-1">
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-extrabold text-[15px] leading-tight tracking-tight">SIP-P2K2</p>
-          <p className="text-xs font-semibold text-dongker-200">Pendamping PKH · Mlati</p>
+        <div className="min-w-0 flex items-center gap-2.5">
+          <AppLogo size={36} onDark />
+          <div className="min-w-0">
+            <p className="font-extrabold text-[15px] leading-tight tracking-tight">SIP-P2K2</p>
+            <p className="text-xs font-semibold text-dongker-200">Pendamping PKH · Mlati</p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 relative">

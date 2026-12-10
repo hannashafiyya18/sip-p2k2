@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sip-p2k2-cache-v2';
+const CACHE_NAME = 'sip-p2k2-cache-v3';
 const urlsToCache = [
   '/',
   '/index.html',
