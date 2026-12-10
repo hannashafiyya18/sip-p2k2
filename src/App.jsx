@@ -26,6 +26,7 @@ import JurnalTab from './components/tabs/JurnalTab';
 import HistoryTab from './components/tabs/HistoryTab';
 import GraduasiTab from './components/tabs/GraduasiTab';
 import ChatBot from './components/layout/ChatBot';
+import KirimSiksPanel from './components/ui/KirimSiksPanel';
 
 import { parseAgentCommand, matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, matchMateri } from './services/aiAgent';
 import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, unduhDataUrl, bacaIdsSukses, namaKegiatanSIKS, buildUraianSIKS, padatkanUraianSiks, PEMATERI_JABATAN_DEFAULT, INSTANSI_DEFAULT, INSTANSI_CEPAT } from './utils/siksGenerator';
@@ -137,6 +138,10 @@ export default function App() {
   const [exportSiksForm, setExportSiksForm] = useState(null); // isian formulir export (default bisa diedit)
   const [sebutNamaUraian, setSebutNamaUraian] = useState(false); // opsi uraian: sebut nama KPM yang tidak hadir
   const [tambahPemateri, setTambahPemateri] = useState(false);   // tampilkan slot Pemateri 2 & 3 (opsional)
+  // Kirim ke SIKS-NG lewat Jembatan SIKS (tahap 2): sesi terpilih + isian export yang diperbaiki
+  const [kirimSiksIds, setKirimSiksIds] = useState(null);         // null = panel tertutup
+  const [formSiksAntrean, setFormSiksAntrean] = useState({});     // { [id sesi]: form export hasil perbaikan }
+  const [exportDariAntrean, setExportDariAntrean] = useState(false); // modal Export dibuka dari panel Kirim
   // const [isAiLoading, setIsAiLoading] = useState(false);
 
   // EFFECTS
@@ -712,9 +717,10 @@ export default function App() {
   };
 
   // --- EXPORT SIKS-NG & IMPOR HASIL BOT (p2k2-siks-bot) ---
-  const openExportSiks = async (h) => {
+  const openExportSiks = async (h, opsi = {}) => {
     setExportSiks(h);
-    setExportSiksForm(defaultFormExport(h, currentConfig.pendamping || DEFAULT_CONFIG.pendamping));
+    setExportDariAntrean(!!opsi.dariAntrean);
+    setExportSiksForm((opsi.dariAntrean && formSiksAntrean[String(h.id)]) || defaultFormExport(h, currentConfig.pendamping || DEFAULT_CONFIG.pendamping));
     setTambahPemateri(false);
     // Foto sesi baru disimpan terpisah; ambil dulu supaya berkas foto & label "3 file" benar.
     if (!h.fotoKegiatan && h.hasFoto) {
@@ -722,7 +728,13 @@ export default function App() {
       if (foto) setExportSiks(prev => (prev && prev.id === h.id ? { ...prev, fotoKegiatan: foto } : prev));
     }
   };
-  const closeExportSiks = () => { setExportSiks(null); setExportSiksForm(null); };
+  const closeExportSiks = () => { setExportSiks(null); setExportSiksForm(null); setExportDariAntrean(false); };
+  // Simpan isian yang sudah diperbaiki untuk dipakai panel Kirim ke SIKS-NG (tanpa mengunduh berkas).
+  const pakaiFormUntukAntrean = () => {
+    if (!exportSiks || !exportSiksForm) return;
+    setFormSiksAntrean((prev) => ({ ...prev, [String(exportSiks.id)]: exportSiksForm }));
+    closeExportSiks();
+  };
   const setExportField = (key, value) => setExportSiksForm((prev) => (prev ? { ...prev, [key]: value } : prev));
 
   const doExportSiks = () => {
@@ -1061,6 +1073,7 @@ export default function App() {
   // Satu pintu untuk mengambil foto sebuah sesi (inline untuk sesi lama, koleksi
   // history_media untuk sesi baru) — dipakai laporan bulanan & kartu di tab Riwayat.
   const muatFoto = useCallback((item) => muatFotoSesi({ db, appId, uid: user?.uid, item }), [user]);
+  const sesiKirimSiks = useMemo(() => (kirimSiksIds ? history.filter((h) => kirimSiksIds.includes(String(h.id))) : []), [kirimSiksIds, history]);
   const generateGraduationLetter = (kpm) => exportGraduationLetter({ kpm, currentConfig, setIsGeneratingPDF, showAlert, showToast });
   const generateSemesterPDF = (action = 'download') => exportSemesterPDF({ action, history, data, semesterYear, selectedSemester, semesterGroup, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl });
   const generateLaporanBulananPDF = (action = 'download') => exportLaporanBulananPDF({ action, history, bulananYear, bulananMonth, bulananGroup, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl, loadPhoto: muatFoto });
@@ -1566,6 +1579,11 @@ export default function App() {
 
           <div className="flex gap-3 mt-6">
             <button onClick={closeExportSiks} className="flex-1 py-3.5 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition text-sm">Batal</button>
+            {exportDariAntrean && (
+              <button onClick={pakaiFormUntukAntrean} disabled={exs.masalah.length > 0} className="flex-[2] py-3.5 rounded-xl font-bold bg-emerald-600 text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                <Check size={16}/> Pakai untuk Kirim
+              </button>
+            )}
             <button onClick={doExportSiks} disabled={exs.masalah.length > 0} className="flex-[2] py-3.5 rounded-xl font-bold bg-blue-600 text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
               <Download size={16}/> Unduh Berkas SIKS ({exportSiks.fotoKegiatan ? 3 : 2} file)
             </button>
@@ -1716,7 +1734,7 @@ export default function App() {
               historyFilterMonth={historyFilterMonth} setHistoryFilterMonth={setHistoryFilterMonth} textColor={textColor} cardColor={cardColor}
               handleEditHistory={handleEditHistory} handleDeleteHistory={handleDeleteHistory}
               onExportSiks={openExportSiks} onImportSiksResult={handleImportSiksResult} loadPhoto={muatFoto}
-              onDeleteMany={handleDeleteManyHistory}
+              onDeleteMany={handleDeleteManyHistory} onKirimSiks={setKirimSiksIds}
               isRekapOpen={isRekapOpen} setIsRekapOpen={setIsRekapOpen} rekapMonth={rekapMonth} rekapYear={rekapYear}
               setRekapYear={setRekapYear} setShowRekapMonthModal={setShowRekapMonthModal} handleBuildRekap={handleBuildRekap}
               historyCoverage={historyCoverage} handleInputKelompok={handleInputKelompok}
@@ -1727,6 +1745,17 @@ export default function App() {
       <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
 
       <ChatBot stats={stats} dynamicGroups={dynamicGroups} onAgentCommand={handleAgentCommand} />
+
+      {kirimSiksIds && (
+        <KirimSiksPanel
+          sesi={sesiKirimSiks}
+          pendamping={currentConfig.pendamping || DEFAULT_CONFIG.pendamping}
+          formTersimpan={formSiksAntrean}
+          muatFoto={muatFoto}
+          onPerbaiki={(h) => openExportSiks(h, { dariAntrean: true })}
+          onTutup={() => setKirimSiksIds(null)}
+        />
+      )}
 
       {exportSiksNode}
 

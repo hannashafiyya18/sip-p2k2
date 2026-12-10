@@ -68,7 +68,7 @@ export default function HistoryTab({
   historyFilterMonth, setHistoryFilterMonth, textColor, cardColor,
   handleEditHistory, handleDeleteHistory, onExportSiks, onImportSiksResult,
   isRekapOpen, setIsRekapOpen, rekapMonth, rekapYear, setRekapYear, setShowRekapMonthModal, handleBuildRekap,
-  historyCoverage, handleInputKelompok, loadPhoto, onDeleteMany
+  historyCoverage, handleInputKelompok, loadPhoto, onDeleteMany, onKirimSiks
 }) {
   const listRef = useReveal({ deps: [filteredHistory.length, historyFilterMonth, historyFilterGroup], stagger: 0.045, y: 16 });
   const importSiksRef = useRef(null);
@@ -478,6 +478,8 @@ export default function HistoryTab({
             <div className="fixed left-3 right-3 bottom-20 sm:bottom-6 z-40 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 p-3 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-4">
                 <span className="flex-1 min-w-0 text-xs font-bold text-gray-700 dark:text-gray-200 tabular-nums">{terpilih.size} sesi dipilih</span>
                 <button type="button" onClick={() => setTerpilih(new Set(urutHistory.map(h => String(h.id))))} className="shrink-0 px-3 py-2 rounded-xl text-xs font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition">Pilih semua ({urutHistory.length})</button>
+                {/* Kirim ke SIKS-NG lewat Jembatan SIKS - hanya di laptop (jembatan ada di sana) */}
+                {onKirimSiks && <button type="button" disabled={terpilih.size === 0} onClick={() => onKirimSiks([...terpilih])} title="Kirim sesi terpilih ke bot SIKS-NG lewat Jembatan SIKS" className="hidden sm:inline-flex shrink-0 items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 shadow-lg shadow-blue-600/25 transition disabled:opacity-40 disabled:pointer-events-none disabled:shadow-none"><Send size={13}/> Kirim ke SIKS</button>}
                 <button type="button" disabled={terpilih.size === 0} onClick={() => { onDeleteMany([...terpilih]); setTerpilih(new Set()); setPilihMode(false); }} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 active:scale-95 shadow-lg shadow-red-600/25 transition disabled:opacity-40 disabled:pointer-events-none disabled:shadow-none"><Trash2 size={13}/> Hapus</button>
             </div>
         )}

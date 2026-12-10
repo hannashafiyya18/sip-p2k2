@@ -1,7 +1,7 @@
 // Penghubung ke "Jembatan SIKS" - program kecil di laptop pendamping
 // (MY APPS/p2k2-siks-bot/jembatan.js) yang menjalankan bot SIKS-NG.
 // Hanya bicara ke 127.0.0.1: data warga tidak pernah lewat server mana pun.
-// Tahap 1: cek status & kode pasangan.
+// Tahap 1: cek status & kode pasangan. Tahap 2: kirim antrean (uji coba) & pantau.
 
 export const JEMBATAN_URL = 'http://127.0.0.1:47821';
 const KUNCI_SIMPAN = 'sip-p2k2:jembatan-kode';
@@ -46,4 +46,45 @@ export async function cekJembatan(kode) {
   } finally {
     clearTimeout(t);
   }
+}
+
+// ---------------------------------------------------------------- antrean (tahap 2)
+
+async function panggil(path, { method = 'GET', body, kode = bacaKodeTersimpan(), batasMs = 8000 } = {}) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), batasMs);
+  try {
+    const headers = { 'X-Kode-Pasangan': kode };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(`${JEMBATAN_URL}${path}`, {
+      method, headers, signal: ctrl.signal, cache: 'no-store',
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      const err = new Error(data.pesan || data.alasan || `HTTP ${res.status}`);
+      err.alasan = data.alasan;
+      throw err;
+    }
+    return data;
+  } catch (e) {
+    if (e.name === 'AbortError') { const err = new Error('Jembatan tidak menjawab (waktu habis).'); err.alasan = 'waktu-habis'; throw err; }
+    if (e instanceof TypeError) { const err = new Error('Jembatan tidak bisa dihubungi.'); err.alasan = 'mati'; throw err; }
+    throw e;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Kirim antrean: kegiatan = [{ json, foto }] (json = kontrak export v2, foto = dataURL|null). */
+export function kirimAntrean({ mode, kegiatan }) {
+  return panggil('/antrean', { method: 'POST', body: { mode, kegiatan }, batasMs: 60000 }).then((d) => d.tugas);
+}
+
+export function ambilAntreanTerkini() {
+  return panggil('/antrean/terkini').then((d) => d.tugas);
+}
+
+export function hentikanAntrean() {
+  return panggil('/antrean/terkini/hentikan', { method: 'POST', body: {} });
 }
