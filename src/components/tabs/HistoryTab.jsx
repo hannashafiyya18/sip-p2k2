@@ -220,7 +220,7 @@ export default function HistoryTab({
             <div className="flex items-center justify-between gap-2">
                  <h3 className="font-bold text-gray-800 dark:text-white flex items-center gap-2 text-sm"><Filter size={16} className="text-blue-600"/> Filter Sesi</h3>
                  <div className="flex items-center gap-2 shrink-0">
-                    <JembatanStatus />
+                    <JembatanStatus onBukaAntrean={onKirimSiks ? () => onKirimSiks([]) : undefined} />
                     <button onClick={() => importSiksRef.current && importSiksRef.current.click()} title="Tandai sesi yang sudah diinput bot SIKS-NG (pilih status-sudah-*.json dari p2k2-siks-bot)" className="inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 hover:bg-emerald-100 active:scale-[0.97] transition dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-900"><Upload size={11}/> Impor Hasil Bot</button>
                     <span className="text-[10px] bg-blue-50 text-blue-600 px-2.5 py-0.5 rounded-full font-extrabold border border-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800">{searchedHistory.length} Sesi Ditemukan</span>
                  </div>

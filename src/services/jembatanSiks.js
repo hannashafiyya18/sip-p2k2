@@ -1,7 +1,8 @@
 // Penghubung ke "Jembatan SIKS" - program kecil di laptop pendamping
 // (MY APPS/p2k2-siks-bot/jembatan.js) yang menjalankan bot SIKS-NG.
 // Hanya bicara ke 127.0.0.1: data warga tidak pernah lewat server mana pun.
-// Tahap 1: cek status & kode pasangan. Tahap 2: kirim antrean (uji coba) & pantau.
+// Tahap 1: cek status & kode pasangan. Tahap 2: kirim antrean & pantau.
+// Tahap 3: jawab pertanyaan bot (konfirmasi simpan, klik manual) dari panel.
 
 export const JEMBATAN_URL = 'http://127.0.0.1:47821';
 const KUNCI_SIMPAN = 'sip-p2k2:jembatan-kode';
@@ -87,4 +88,11 @@ export function ambilAntreanTerkini() {
 
 export function hentikanAntrean() {
   return panggil('/antrean/terkini/hentikan', { method: 'POST', body: {} });
+}
+
+// ---------------------------------------------------------------- tahap 3
+
+/** Jawab pertanyaan bot (simpan / klik manual / masalah data). nilai = salah satu opsi.nilai. */
+export function jawabPertanyaan(tanyaId, nilai) {
+  return panggil('/antrean/terkini/jawab', { method: 'POST', body: { tanyaId, nilai } }).then((d) => d.tugas);
 }
