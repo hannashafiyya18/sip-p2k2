@@ -1,6 +1,7 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { FileText, ChevronDown, ChevronRight, Loader2, Eye, Download, Filter, History, Trash2, Archive, Calculator, CalendarDays, Camera, ImageOff, CheckCircle, Plus, Send, Upload, Search, X, Check, Thermometer, ArrowUpDown, CheckSquare, Square } from 'lucide-react';
 import EmptyState from '../ui/EmptyState';
+import JembatanStatus from '../ui/JembatanStatus';
 import { useReveal } from '../../hooks/useReveal';
 import DateBlock from '../ui/DateBlock';
 import PageHead from '../ui/PageHead';
@@ -76,7 +77,7 @@ export default function HistoryTab({
   historyFilterMonth, setHistoryFilterMonth,
   handleEditHistory, handleDeleteHistory, onExportSiks, onImportSiksResult,
   rekapMonth, rekapYear, setRekapYear, setShowRekapMonthModal, handleBuildRekap,
-  historyCoverage, handleInputKelompok, loadPhoto, onDeleteMany
+  historyCoverage, handleInputKelompok, loadPhoto, onDeleteMany, onKirimSiks
 }) {
   const listRef = useReveal({ deps: [filteredHistory.length, historyFilterMonth, historyFilterGroup], stagger: 0.045, y: 16 });
   const importSiksRef = useRef(null);
@@ -149,6 +150,7 @@ export default function HistoryTab({
             subtitle={`${searchedHistory.length} sesi · ${historyFilterGroup}`}
             actions={
                 <>
+                <JembatanStatus varian="kepala" onBukaAntrean={onKirimSiks ? () => onKirimSiks([]) : undefined} />
                 <input ref={importSiksRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { if (e.target.files && e.target.files[0]) onImportSiksResult(e.target.files[0]); e.target.value = ""; }} />
                 <button onClick={() => importSiksRef.current && importSiksRef.current.click()} title="Tandai sesi yang sudah diinput bot SIKS-NG (pilih status-sudah-*.json dari p2k2-siks-bot)" aria-label="Impor hasil bot SIKS-NG" className="h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[13px] font-bold inline-flex items-center gap-2 transition active:scale-95">
                     <Upload size={16}/> <span className="hidden sm:inline">Impor hasil bot</span><span className="sm:hidden">Bot</span>
@@ -460,6 +462,8 @@ export default function HistoryTab({
             <div className="fixed left-3 right-3 bottom-[88px] md:left-[272px] md:right-8 md:bottom-6 z-40 bg-white dark:bg-gray-900 rounded-2xl shadow-[0_-8px_20px_-14px_rgba(17,23,38,0.35)] border border-gray-200 dark:border-gray-800 p-3 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-4">
                 <span className="flex-1 min-w-0 text-sm font-bold text-gray-800 dark:text-gray-100 tabular-nums">{terpilih.size} sesi dipilih</span>
                 <button type="button" onClick={() => setTerpilih(new Set(urutHistory.map(h => String(h.id))))} className="shrink-0 h-11 px-3 rounded-[10px] text-[13px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition">Pilih semua ({urutHistory.length})</button>
+                {/* Kirim ke SIKS-NG lewat Jembatan SIKS - hanya di laptop (jembatan ada di sana) */}
+                {onKirimSiks && <button type="button" disabled={terpilih.size === 0} onClick={() => onKirimSiks([...terpilih])} title="Kirim sesi terpilih ke bot SIKS-NG lewat Jembatan SIKS" className="hidden sm:inline-flex shrink-0 h-11 items-center gap-1.5 px-4 rounded-[10px] text-[13px] font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none"><Send size={15}/> Kirim ke SIKS</button>}
                 <button type="button" disabled={terpilih.size === 0} onClick={() => { onDeleteMany([...terpilih]); setTerpilih(new Set()); setPilihMode(false); }} className="shrink-0 h-11 inline-flex items-center gap-1.5 px-4 rounded-[10px] text-[13px] font-bold text-white bg-alfa-600 hover:bg-alfa-700 active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none"><Trash2 size={15}/> Hapus</button>
             </div>
         )}
