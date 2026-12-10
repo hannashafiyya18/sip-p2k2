@@ -3,7 +3,7 @@ import {
   CheckCircle, Loader2, Eye, X, FileText, Plus, RefreshCw,
   History, CheckCheck, Save, Search, Check, Minus, AlertTriangle,
   Camera, Image as ImageIcon, HelpCircle, ScanLine, Copy, Download, FileSpreadsheet,
-  ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX, UserCheck
+  ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX
 } from 'lucide-react';
 
 // --- IMPORT FIREBASE ---
@@ -26,7 +26,7 @@ import JurnalTab from './components/tabs/JurnalTab';
 import HistoryTab from './components/tabs/HistoryTab';
 import GraduasiTab from './components/tabs/GraduasiTab';
 import SideRail from './components/layout/SideRail';
-import DateBlock from './components/ui/DateBlock';
+import LoginScreen from './components/layout/LoginScreen';
 import KirimSiksPanel from './components/ui/KirimSiksPanel';
 import { useSinkronSudahSiks } from './hooks/useSinkronSudahSiks';
 
@@ -1496,32 +1496,13 @@ export default function App() {
   const kartuLayar = "w-full max-w-sm bg-white dark:bg-gray-900 rounded-3xl shadow-xl border border-gray-100 dark:border-gray-800 p-7 text-center";
 
   // Belum ada sesi: aplikasi mensyaratkan akun Google agar data tersinkron antar perangkat.
-  // Layar masuk: pita dongker penuh + blok tanggal hari ini (tanda tangan Kalender Kerja).
+  // Layar masuk: panggung dongker bergradasi + cuplikan aplikasi (lihat LoginScreen).
   if (auth && !user) {
-    const now = new Date();
     return (
-    <div className="min-h-screen font-sans bg-dongker-600 text-white flex flex-col">
-      <div className="flex-1 w-full max-w-md mx-auto px-7 pt-16 flex flex-col gap-7">
-        <DateBlock size="lg" day={String(now.getDate()).padStart(2, '0')} label={now.toLocaleDateString('id-ID', { month: 'long' })} onDark className="w-24" />
-        <div>
-          <h1 className="font-extrabold text-[44px] leading-none tracking-tight">SIP-P2K2</h1>
-          <p className="text-base text-dongker-200 mt-3 leading-relaxed">Absen, catatan, dan laporan P2K2 untuk Pendamping PKH Kecamatan Mlati — dari balai warga sampai berkas dinas.</p>
-        </div>
-        <ul className="space-y-3 text-sm font-semibold">
-          <li className="flex items-center gap-3"><UserCheck size={18} className="text-dongker-200 shrink-0" />Tandai hadir dengan satu ketukan</li>
-          <li className="flex items-center gap-3"><FileText size={18} className="text-dongker-200 shrink-0" />Laporan bulanan &amp; semester format dinas</li>
-          <li className="flex items-center gap-3"><CloudUpload size={18} className="text-dongker-200 shrink-0" />Data siap input SIKS-NG</li>
-        </ul>
-      </div>
-      <div className="w-full max-w-md mx-auto px-5 pb-10 pt-8">
-        <button onClick={doGoogleLogin} className="w-full h-[52px] rounded-xl bg-white text-dongker-600 font-bold text-base hover:bg-dongker-50 active:scale-[0.98] transition flex items-center justify-center gap-2.5">
-          <LogIn size={18} /> Masuk dengan Google
-        </button>
-        <p className="text-xs text-dongker-200 text-center mt-3 leading-relaxed">Data tersimpan di akun Google Anda dan tersinkron antara HP dan laptop.</p>
-      </div>
-      {modalNode}
-      {toastNode}
-    </div>
+      <LoginScreen onLogin={doGoogleLogin}>
+        {modalNode}
+        {toastNode}
+      </LoginScreen>
     );
   }
 
