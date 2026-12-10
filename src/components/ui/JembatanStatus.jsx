@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2, X, Link2, Unlink, RefreshCw } from 'lucide-react';
+import { Loader2, X, Link2, Unlink, RefreshCw, Power } from 'lucide-react';
 import { useJembatanSiks } from '../../hooks/useJembatanSiks';
 import { normalKode } from '../../services/jembatanSiks';
 
@@ -51,6 +51,25 @@ export default function JembatanStatus({ onBukaAntrean, varian }) {
 
   const cekUlang = async () => { setSibuk(true); await periksa(); setSibuk(false); };
 
+  // Nyalakan jembatan lewat alamat jembatan-siks:// (didaftarkan sekali oleh
+  // pasang-tombol-jembatan.bat). Browser tak memberi tahu apakah alamat itu
+  // dikenal, jadi status diperiksa berkala ~20 detik; bila tetap mati, tampilkan
+  // petunjuk pemasangan.
+  const [menyalakan, setMenyalakan] = useState(false);
+  const [belumMenyala, setBelumMenyala] = useState(false);
+  const nyalakan = async () => {
+    setMenyalakan(true); setBelumMenyala(false);
+    const a = document.createElement('a');
+    a.href = 'jembatan-siks://nyalakan';
+    a.click();
+    for (let i = 0; i < 13; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const hasil = await periksa();
+      if (hasil?.status && hasil.status !== 'mati') { setMenyalakan(false); return; }
+    }
+    setMenyalakan(false); setBelumMenyala(true);
+  };
+
   return (
     <>
       {antreanJalan ? (
@@ -89,12 +108,29 @@ export default function JembatanStatus({ onBukaAntrean, varian }) {
             <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">{PENJELASAN[status]}</p>
 
             {status === 'mati' && (
-              <ol className="text-xs text-gray-500 dark:text-gray-400 space-y-1.5 mb-4 list-decimal pl-4">
-                <li>Buka folder <b className="text-gray-700 dark:text-gray-200">MY APPS\p2k2-siks-bot</b>, klik dua kali <b className="text-gray-700 dark:text-gray-200">jalankan-jembatan.bat</b>.</li>
-                <li>Bila Chrome menanyakan izin <i>akses jaringan lokal</i>, pilih <b className="text-gray-700 dark:text-gray-200">Izinkan</b>.</li>
-                <li>Supaya selalu hidup tanpa diingat, klik dua kali <b className="text-gray-700 dark:text-gray-200">pasang-autostart-jembatan.bat</b> sekali saja.</li>
-                <li>Klik <b className="text-gray-700 dark:text-gray-200">Periksa ulang</b> di bawah.</li>
-              </ol>
+              <div className="mb-4 space-y-3">
+                <button
+                  onClick={nyalakan}
+                  disabled={menyalakan}
+                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.98]"
+                >
+                  {menyalakan ? <Loader2 size={16} className="animate-spin"/> : <Power size={16}/>}
+                  {menyalakan ? 'Menyalakan jembatan…' : 'Nyalakan Jembatan'}
+                </button>
+                {menyalakan && (
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400">Bila Chrome bertanya <i>Buka Windows Based Script Host?</i>, centang <b>Selalu izinkan</b> lalu pilih <b>Buka</b>. Bila ditanya izin <i>akses jaringan lokal</i>, pilih <b>Izinkan</b>.</p>
+                )}
+                <details open={belumMenyala} className="text-xs text-gray-500 dark:text-gray-400">
+                  <summary className={`cursor-pointer font-bold ${belumMenyala ? 'text-amber-600 dark:text-amber-400' : ''}`}>
+                    {belumMenyala ? 'Belum menyala? Pasang tombolnya sekali dulu' : 'Tombol belum bekerja?'}
+                  </summary>
+                  <ol className="space-y-1.5 mt-2 list-decimal pl-4">
+                    <li>Buka folder <b className="text-gray-700 dark:text-gray-200">MY APPS\p2k2-siks-bot</b>, klik dua kali <b className="text-gray-700 dark:text-gray-200">pasang-tombol-jembatan.bat</b> — sekali saja.</li>
+                    <li>Klik <b className="text-gray-700 dark:text-gray-200">Nyalakan Jembatan</b> lagi.</li>
+                    <li>Cara lama tetap bisa: klik dua kali <b className="text-gray-700 dark:text-gray-200">jalankan-jembatan.bat</b>, atau pasang <b className="text-gray-700 dark:text-gray-200">pasang-autostart-jembatan.bat</b> supaya selalu hidup.</li>
+                  </ol>
+                </details>
+              </div>
             )}
 
             {(status === 'perlu-kode' || status === 'kode-salah') && (
