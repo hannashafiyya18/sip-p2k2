@@ -15,7 +15,7 @@ const TAMPIL = {
 const PENJELASAN = {
   memeriksa: 'Sedang memeriksa jembatan di laptop ini…',
   tersambung: 'Jembatan di laptop ini hidup dan sudah dipasangkan. Fitur kirim langsung ke SIKS-NG akan memakai jalur ini.',
-  'perlu-kode': 'Jembatan sudah hidup. Tempel kode pasangan yang tampil di jendela "Jembatan SIKS".',
+  'perlu-kode': 'Jembatan sudah hidup. Tempel kode pasangannya — tampil di jendela "Jembatan SIKS", atau klik dua kali lihat-kode-jembatan.bat di folder p2k2-siks-bot.',
   'kode-salah': 'Kode tersimpan tidak cocok (mungkin kode di jembatan dibuat ulang). Tempel kode yang baru.',
   mati: 'Jembatan belum berjalan di laptop ini, atau browser belum mengizinkan akses jaringan lokal.',
 };
@@ -87,6 +87,7 @@ export default function JembatanStatus({ onBukaAntrean }) {
               <ol className="text-xs text-gray-500 dark:text-gray-400 space-y-1.5 mb-4 list-decimal pl-4">
                 <li>Buka folder <b className="text-gray-700 dark:text-gray-200">MY APPS\p2k2-siks-bot</b>, klik dua kali <b className="text-gray-700 dark:text-gray-200">jalankan-jembatan.bat</b>.</li>
                 <li>Bila Chrome menanyakan izin <i>akses jaringan lokal</i>, pilih <b className="text-gray-700 dark:text-gray-200">Izinkan</b>.</li>
+                <li>Supaya selalu hidup tanpa diingat, klik dua kali <b className="text-gray-700 dark:text-gray-200">pasang-autostart-jembatan.bat</b> sekali saja.</li>
                 <li>Klik <b className="text-gray-700 dark:text-gray-200">Periksa ulang</b> di bawah.</li>
               </ol>
             )}

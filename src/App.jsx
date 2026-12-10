@@ -27,6 +27,7 @@ import HistoryTab from './components/tabs/HistoryTab';
 import GraduasiTab from './components/tabs/GraduasiTab';
 import ChatBot from './components/layout/ChatBot';
 import KirimSiksPanel from './components/ui/KirimSiksPanel';
+import { useSinkronSudahSiks } from './hooks/useSinkronSudahSiks';
 
 import { parseAgentCommand, matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, matchMateri } from './services/aiAgent';
 import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, unduhDataUrl, bacaIdsSukses, namaKegiatanSIKS, buildUraianSIKS, padatkanUraianSiks, PEMATERI_JABATAN_DEFAULT, INSTANSI_DEFAULT, INSTANSI_CEPAT } from './utils/siksGenerator';
@@ -761,6 +762,25 @@ export default function App() {
     showToast("Berkas SIKS diunduh: JSON" + adaFoto + " + PDF pemantauan — siap diinput bot dari folder yang sama");
   };
 
+  // Tandai sesi "Sudah SIKS" (lokal + cloud). Dipakai impor file hasil bot DAN sinkron
+  // otomatis dari Jembatan SIKS. `sumber` hanya untuk teks toast.
+  const tandaiSudahSiks = async (cocok, sumber = '') => {
+    const idSet = new Set(cocok.map((h) => String(h.id)));
+    setHistory((prev) => prev.map((h) => (idSet.has(String(h.id)) ? { ...h, siks: 'sudah' } : h)));
+    const asal = sumber ? ` (${sumber})` : '';
+    if (user && db) {
+      let okN = 0;
+      for (const h of cocok) {
+        try { await setDoc(doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(h.id)), sanitizeForFirestore(h.hasFoto ? { ...h, fotoKegiatan: null, siks: 'sudah' } : { ...h, siks: 'sudah' })); okN++; }
+        catch (e) { console.error("Tandai SIKS gagal", e); }
+      }
+      showToast(okN === cocok.length ? `${okN} sesi ditandai Sudah SIKS${asal}` : `${okN}/${cocok.length} tersimpan ke cloud — jalankan sekali lagi utk sisanya`, okN === cocok.length ? 'success' : 'warning');
+      return okN;
+    }
+    showToast(`${cocok.length} sesi ditandai Sudah SIKS (lokal)${asal}`);
+    return cocok.length;
+  };
+
   // Baca status-sudah-*.json / hasil-*.json dari p2k2-siks-bot → tandai sesi "Sudah SIKS"
   const handleImportSiksResult = (file) => {
     const reader = new FileReader();
@@ -772,18 +792,7 @@ export default function App() {
       if (cocok.length === 0) { showAlert("Tidak Ada yang Cocok", "File hasil bot tidak memuat kegiatan.id dari Riwayat ini. Pastikan file berasal dari p2k2-siks-bot yang sama dengan export-nya."); return; }
       const daftar = cocok.slice(0, 4).map((h) => h.groupName).join(', ');
       const pesanSiks = `${cocok.length} sesi akan ditandai "Sudah SIKS": ${daftar}` + (cocok.length > 4 ? ', +' + (cocok.length - 4) + ' lagi' : '');
-      showConfirm("Tandai Sudah Diinput SIKS-NG?", pesanSiks, async () => {
-        const idSet = new Set(cocok.map((h) => String(h.id)));
-        setHistory((prev) => prev.map((h) => (idSet.has(String(h.id)) ? { ...h, siks: 'sudah' } : h)));
-        if (user && db) {
-          let okN = 0;
-          for (const h of cocok) {
-            try { await setDoc(doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(h.id)), sanitizeForFirestore(h.hasFoto ? { ...h, fotoKegiatan: null, siks: 'sudah' } : { ...h, siks: 'sudah' })); okN++; }
-            catch (e) { console.error("Tandai SIKS gagal", e); }
-          }
-          showToast(okN === cocok.length ? `${okN} sesi ditandai Sudah SIKS` : `${okN}/${cocok.length} tersimpan ke cloud — jalankan sekali lagi utk sisanya`, okN === cocok.length ? 'success' : 'warning');
-        } else { showToast(`${cocok.length} sesi ditandai Sudah SIKS (lokal)`); }
-      }, 'primary');
+      showConfirm("Tandai Sudah Diinput SIKS-NG?", pesanSiks, () => tandaiSudahSiks(cocok), 'primary');
     };
     reader.readAsText(file);
   };
@@ -1074,6 +1083,8 @@ export default function App() {
   // history_media untuk sesi baru) — dipakai laporan bulanan & kartu di tab Riwayat.
   const muatFoto = useCallback((item) => muatFotoSesi({ db, appId, uid: user?.uid, item }), [user]);
   const sesiKirimSiks = useMemo(() => (kirimSiksIds ? history.filter((h) => kirimSiksIds.includes(String(h.id))) : []), [kirimSiksIds, history]);
+  // Tahap 4: sesi yang sukses diinput bot otomatis ditandai "Sudah SIKS" (tanpa impor file).
+  const sinkronSudahSiks = useSinkronSudahSiks(history, (cocok) => tandaiSudahSiks(cocok, 'dari bot SIKS'));
   const generateGraduationLetter = (kpm) => exportGraduationLetter({ kpm, currentConfig, setIsGeneratingPDF, showAlert, showToast });
   const generateSemesterPDF = (action = 'download') => exportSemesterPDF({ action, history, data, semesterYear, selectedSemester, semesterGroup, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl });
   const generateLaporanBulananPDF = (action = 'download') => exportLaporanBulananPDF({ action, history, bulananYear, bulananMonth, bulananGroup, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl, loadPhoto: muatFoto });
@@ -1754,6 +1765,7 @@ export default function App() {
           muatFoto={muatFoto}
           onPerbaiki={(h) => openExportSiks(h, { dariAntrean: true })}
           onTutup={() => setKirimSiksIds(null)}
+          onAdaSukses={sinkronSudahSiks}
         />
       )}
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Loader2, Send, AlertTriangle, CheckCircle, Square, Camera, ImageOff, Wrench, LogIn, Info, FlaskConical, ShieldCheck, RotateCcw, MousePointerClick, HelpCircle } from 'lucide-react';
 import { useJembatanSiks } from '../../hooks/useJembatanSiks';
 import { kirimAntrean, ambilAntreanTerkini, hentikanAntrean, jawabPertanyaan } from '../../services/jembatanSiks';
@@ -85,8 +85,9 @@ function KartuTanya({ tanya, item, onJawab, sibuk }) {
  * @param muatFoto       (h) => Promise<dataURL|null>
  * @param onPerbaiki     (h) => buka modal Export SIKS untuk sesi itu
  * @param onTutup        () => tutup panel
+ * @param onAdaSukses    () => dipanggil saat ada kegiatan baru tersimpan (sinkron tanda "Sudah SIKS")
  */
-export default function KirimSiksPanel({ sesi, pendamping, formTersimpan, muatFoto, onPerbaiki, onTutup }) {
+export default function KirimSiksPanel({ sesi, pendamping, formTersimpan, muatFoto, onPerbaiki, onTutup, onAdaSukses }) {
   const { status: statusJembatan } = useJembatanSiks();
   const [fase, setFase] = useState('periksa');   // periksa | mengirim | pantau
   const [mode, setMode] = useState('confirm');
@@ -121,6 +122,14 @@ export default function KirimSiksPanel({ sesi, pendamping, formTersimpan, muatFo
     }, INTERVAL_PANTAU_MS);
     return () => clearInterval(id);
   }, [fase, berjalan]);
+
+  // Kegiatan baru tersimpan -> minta App menandai "Sudah SIKS" sekarang juga.
+  const jumlahSukses = tugas ? tugas.item.filter((x) => x.status === 'sukses').length : 0;
+  const suksesLalu = useRef(0);
+  useEffect(() => {
+    if (jumlahSukses > suksesLalu.current && onAdaSukses) onAdaSukses();
+    suksesLalu.current = jumlahSukses;
+  }, [jumlahSukses, onAdaSukses]);
 
   const kirim = useCallback(async (daftar, modeKirim) => {
     setGalat(''); setFase('mengirim');
@@ -287,7 +296,7 @@ export default function KirimSiksPanel({ sesi, pendamping, formTersimpan, muatFo
             {!berjalan && (
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
                 Ringkasan: {Object.entries(ringkas).map(([k, n]) => `${n} ${(STATUS[k] || { teks: k }).teks.toLowerCase()}`).join(', ')}.
-                {ringkas.sukses ? ' Tanda "Sudah SIKS" di Riwayat: impor status-sudah-*.json dari folder bot (otomatis menyusul di tahap 4).' : ''}
+                {ringkas.sukses ? ' Sesi yang tersimpan otomatis ditandai "Sudah SIKS" di Riwayat.' : ''}
               </p>
             )}
 
