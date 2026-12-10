@@ -25,8 +25,9 @@ const PENJELASAN = {
  * Hanya tampil di layar lebar: jembatan memang hanya ada di laptop pendamping.
  * Bila ada antrean bot berjalan, lampu berubah jadi "Antrean berjalan" dan
  * klik langsung membuka panel pemantau (onBukaAntrean).
+ * varian="kepala": gaya tombol untuk PageHead berlatar dongker (Kalender Kerja).
  */
-export default function JembatanStatus({ onBukaAntrean }) {
+export default function JembatanStatus({ onBukaAntrean, varian }) {
   const { status, info, kode, periksa, pasangkan, lepaskan } = useJembatanSiks();
   const [buka, setBuka] = useState(false);
   const [masukan, setMasukan] = useState('');
@@ -34,6 +35,10 @@ export default function JembatanStatus({ onBukaAntrean }) {
   const [galat, setGalat] = useState('');
   const t = TAMPIL[status] || TAMPIL.mati;
   const antreanJalan = status === 'tersambung' && info?.antrean?.status === 'berjalan' && onBukaAntrean;
+  const kepala = varian === 'kepala';
+  const kelasPil = kepala
+    ? 'hidden sm:inline-flex items-center gap-2 h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[13px] font-bold transition active:scale-95'
+    : null;
 
   const kirimKode = async (e) => {
     e.preventDefault();
@@ -52,7 +57,7 @@ export default function JembatanStatus({ onBukaAntrean }) {
         <button
           onClick={onBukaAntrean}
           title="Bot SIKS sedang berjalan - buka panel pemantau"
-          className="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full border active:scale-[0.97] transition bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-300 dark:border-blue-900"
+          className={kelasPil || 'hidden sm:inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full border active:scale-[0.97] transition bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-300 dark:border-blue-900'}
         >
           <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" aria-hidden="true" />
           Antrean berjalan
@@ -61,7 +66,7 @@ export default function JembatanStatus({ onBukaAntrean }) {
         <button
           onClick={() => { setBuka(true); setGalat(''); }}
           title="Status Jembatan SIKS (penghubung ke bot SIKS-NG di laptop ini)"
-          className={`hidden sm:inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full border active:scale-[0.97] transition ${t.kelas}`}
+          className={kelasPil || `hidden sm:inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full border active:scale-[0.97] transition ${t.kelas}`}
         >
           <span className={`w-2 h-2 rounded-full ${t.lampu}`} aria-hidden="true" />
           {t.teks}
