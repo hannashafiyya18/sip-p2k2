@@ -1,6 +1,6 @@
 import React from 'react';
 import { Users, NotebookPen, CalendarDays, GraduationCap, Upload, Wrench, Settings, UserX } from 'lucide-react';
-import DateBlock from '../ui/DateBlock';
+import AppLogo from '../ui/AppLogo';
 import ViewMenu from './ViewMenu';
 
 const NAV = [
@@ -10,8 +10,6 @@ const NAV = [
   { id: 'graduasi', label: 'Graduasi', Icon: GraduationCap },
 ];
 
-const HARI = ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'];
-
 // Rail samping (laptop): navigasi utama + alat yang di HP ada di menu Pengaturan.
 export default function SideRail({
   activeTab, setActiveTab, counts = {},
@@ -20,12 +18,11 @@ export default function SideRail({
   isInstallable, handleInstallClick,
   user, handleLogin, handleLogout, cloudOffline,
 }) {
-  const now = new Date();
   const tool = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-sm font-semibold text-dongker-200 hover:bg-white/10 hover:text-white transition';
   return (
     <aside className="hidden md:flex fixed inset-y-0 left-0 z-40 w-[248px] flex-col gap-7 bg-dongker-600 dark:bg-dongker-800 text-white px-4 py-6">
       <div className="flex items-center gap-3 px-2">
-        <DateBlock size="sm" day={String(now.getDate()).padStart(2, '0')} label={HARI[now.getDay()]} onDark />
+        <AppLogo size={44} onDark />
         <div className="min-w-0">
           <p className="font-extrabold text-[17px] leading-tight tracking-tight">SIP-P2K2</p>
           <p className="text-xs font-semibold text-dongker-200">Pendamping PKH · Mlati</p>
