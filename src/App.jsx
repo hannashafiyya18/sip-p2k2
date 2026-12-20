@@ -28,6 +28,7 @@ import GraduasiTab from './components/tabs/GraduasiTab';
 import SideRail from './components/layout/SideRail';
 import LoginScreen from './components/layout/LoginScreen';
 import KirimSiksPanel from './components/ui/KirimSiksPanel';
+import SalinSiksPanel from './components/ui/SalinSiksPanel';
 import { useSinkronSudahSiks } from './hooks/useSinkronSudahSiks';
 
 import { matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, matchMateri } from './services/aiAgent';
@@ -140,6 +141,7 @@ export default function App() {
   const [kirimSiksIds, setKirimSiksIds] = useState(null);         // null = panel tertutup
   const [formSiksAntrean, setFormSiksAntrean] = useState({});     // { [id sesi]: form export hasil perbaikan }
   const [exportDariAntrean, setExportDariAntrean] = useState(false); // modal Export dibuka dari panel Kirim
+  const [salinSiks, setSalinSiks] = useState(false); // modal Export beralih ke mode Salin Manual
   // const [isAiLoading, setIsAiLoading] = useState(false);
 
   // EFFECTS
@@ -728,7 +730,7 @@ export default function App() {
       if (foto) setExportSiks(prev => (prev && prev.id === h.id ? { ...prev, fotoKegiatan: foto } : prev));
     }
   };
-  const closeExportSiks = () => { setExportSiks(null); setExportSiksForm(null); setExportDariAntrean(false); };
+  const closeExportSiks = () => { setExportSiks(null); setExportSiksForm(null); setExportDariAntrean(false); setSalinSiks(false); };
   // Simpan isian yang sudah diperbaiki untuk dipakai panel Kirim ke SIKS-NG (tanpa mengunduh berkas).
   const pakaiFormUntukAntrean = () => {
     if (!exportSiks || !exportSiksForm) return;
@@ -737,25 +739,54 @@ export default function App() {
   };
   const setExportField = (key, value) => setExportSiksForm((prev) => (prev ? { ...prev, [key]: value } : prev));
 
+  // Nama berkas pendamping export: foto-<tanggal>-<kelompok>.jpg & pemantauan-<...>.pdf
+  const namaBerkasSiks = () => {
+    const fname = namaFileExport(exportSiks, exportSiksForm.tanggal);
+    return {
+      fname,
+      fotoName: fname.replace(/^export-siks-/, "foto-").replace(/\.json$/, ".jpg"),
+      pdfName: fname.replace(/^export-siks-/, "pemantauan-").replace(/\.json$/, ".pdf"),
+    };
+  };
+  const unduhPdfPemantauanSiks = (pdfName) => {
+    try {
+      exportPemantauanSesiPDF({ historyItem: exportSiks, form: exportSiksForm, groupConfigs, currentConfig, filename: pdfName });
+      return true;
+    } catch (e) {
+      console.error("PDF pemantauan gagal", e);
+      showAlert("PDF Gagal", "PDF pemantauan gagal dibuat: " + e.message);
+      return false;
+    }
+  };
+  // Mode Salin Manual: pendamping mengisi SIKS-NG sendiri di Chrome biasa
+  // (portal memblokir browser otomatis bot — temuan 2026-12-20).
+  const bukaSalinSiks = () => {
+    if (!exportSiks || !exportSiksForm) return;
+    const res = buildExportKegiatan(exportSiks, exportSiksForm);
+    if (res.masalah.length) { showAlert("Belum Bisa Disalin", res.masalah.join("\n")); return; }
+    setSalinSiks(true);
+  };
+  const tandaiSudahSalinManual = () => {
+    if (!exportSiks) return;
+    const sesi = exportSiks;
+    showConfirm("Tandai Sudah Diinput SIKS-NG?", `Pastikan kegiatan ${sesi.groupName} (${sesi.date}) sudah tersimpan dan tampak di tabel SIKS-NG.`, async () => {
+      await tandaiSudahSiks([sesi], 'input manual');
+      closeExportSiks();
+    }, 'primary');
+  };
+
   const doExportSiks = () => {
     if (!exportSiks || !exportSiksForm) return;
     const res = buildExportKegiatan(exportSiks, exportSiksForm);
     if (res.masalah.length) { showAlert("Export Belum Bisa", res.masalah.join("\n")); return; }
-    const fname = namaFileExport(exportSiks, exportSiksForm.tanggal);
-    const fotoName = fname.replace(/^export-siks-/, "foto-").replace(/\.json$/, ".jpg");
-    const pdfName = fname.replace(/^export-siks-/, "pemantauan-").replace(/\.json$/, ".pdf");
+    const { fname, fotoName, pdfName } = namaBerkasSiks();
     // Bot p2k2-siks-bot: nama file POLOS dicari di folder export JSON lalu Downloads
     // (resolveBerkas) — path absolut tidak perlu diedit manual lagi.
     res.json.dokumen.fotoKegiatan = fotoName;
     res.json.dokumen.dokumenPendukung = pdfName;
     unduhJson(fname, res.json);
     if (exportSiks.fotoKegiatan) unduhDataUrl(fotoName, exportSiks.fotoKegiatan);
-    try {
-      exportPemantauanSesiPDF({ historyItem: exportSiks, form: exportSiksForm, groupConfigs, currentConfig, filename: pdfName });
-    } catch (e) {
-      console.error("PDF pemantauan gagal", e);
-      showAlert("PDF Gagal", "JSON & foto tetap terunduh, tapi PDF pemantauan gagal: " + e.message);
-    }
+    unduhPdfPemantauanSiks(pdfName);
     closeExportSiks();
     const adaFoto = exportSiks.fotoKegiatan ? " + foto" : " (tanpa foto — sesi ini tidak punya foto)";
     showToast("Berkas SIKS diunduh: JSON" + adaFoto + " + PDF pemantauan — siap diinput bot dari folder yang sama");
@@ -1327,7 +1358,22 @@ export default function App() {
   // --- MODAL EXPORT SIKS-NG (satu sesi riwayat -> file JSON kontrak v2) ---
   const exportSiksNode = exportSiks && exportSiksForm && (() => {
     const exs = buildExportKegiatan(exportSiks, exportSiksForm);
-    const inp = "w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 text-sm";
+    if (salinSiks && exs.masalah.length === 0) {
+      return (
+        <SalinSiksPanel
+          sesi={exportSiks}
+          ekspor={exs}
+          sudahSiks={history.some((h) => String(h.id) === String(exportSiks.id) && h.siks === 'sudah')}
+          onKembali={() => setSalinSiks(false)}
+          onTutup={closeExportSiks}
+          onUnduhFoto={() => unduhDataUrl(namaBerkasSiks().fotoName, exportSiks.fotoKegiatan)}
+          onUnduhPdf={() => unduhPdfPemantauanSiks(namaBerkasSiks().pdfName)}
+          onTandaiSudah={tandaiSudahSalinManual}
+          onToast={showToast}
+        />
+      );
+    }
+    const inp ="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 text-sm";
     const lbl = "text-xs font-bold text-gray-500 dark:text-gray-400 block mb-1";
     return (
       <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
@@ -1473,6 +1519,11 @@ export default function App() {
 
           {/* Kaki tetap terlihat: tombol utama selalu terjangkau tanpa perlu menggulir */}
           <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-gray-100 dark:border-gray-700/60 bg-white dark:bg-gray-800 pb-safe">
+            {!exportDariAntrean && (
+              <button onClick={bukaSalinSiks} disabled={exs.masalah.length > 0} title="Tampilkan isian berurutan seperti form SIKS-NG untuk disalin-tempel sendiri di Chrome" className="w-full mb-3 py-3 rounded-xl font-bold border-2 border-blue-600 text-blue-700 dark:text-blue-300 dark:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                <Copy size={16}/> Salin Manual (isi sendiri di SIKS-NG)
+              </button>
+            )}
             <div className="flex gap-3">
               <button onClick={closeExportSiks} className="flex-1 py-3.5 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition text-sm">Batal</button>
               {exportDariAntrean && (
