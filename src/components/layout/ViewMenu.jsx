@@ -1,12 +1,12 @@
 import React from 'react';
-import { Sun, Moon, Smartphone, Download, Wrench, ChevronRight, Upload, LogOut } from 'lucide-react';
+import { Sun, Moon, Smartphone, Download, Wrench, ChevronRight, Upload, LogOut, Layers } from 'lucide-react';
 
 // Isi menu Pengaturan (tema, kepadatan, laporan & data). Dipakai header HP
 // (membuka ke bawah) dan rail samping laptop (membuka ke atas).
 export default function ViewMenu({
   placement = 'down', onClose,
   viewSettings, setViewSettings,
-  isInstallable, handleInstallClick, handleFileUpload,
+  isInstallable, handleInstallClick, onOpenImport,
   setShowReportConfig, setIsConfigOpen, setActiveTab,
   user, handleLogout,
 }) {
@@ -42,10 +42,14 @@ export default function ViewMenu({
             <span className="flex items-center gap-2.5"><Wrench size={16} className="text-dongker-600 dark:text-dongker-300" />Konfigurasi laporan</span>
             <ChevronRight size={16} className="text-gray-400" />
           </button>
-          <label className={`${row} cursor-pointer`}>
+          <button onClick={() => { onOpenImport(); onClose(); }} className={row}>
             <span className="flex items-center gap-2.5"><Upload size={16} className="text-dongker-600 dark:text-dongker-300" />Import CSV / Excel</span>
-            <input type="file" className="hidden" accept=".csv,.xlsx,.xls" onChange={(e) => { handleFileUpload(e); onClose(); }} />
-          </label>
+            <ChevronRight size={16} className="text-gray-400" />
+          </button>
+          <button onClick={() => { setActiveTab('kelompok'); onClose(); }} className={row}>
+            <span className="flex items-center gap-2.5"><Layers size={16} className="text-dongker-600 dark:text-dongker-300" />Kelola kelompok</span>
+            <ChevronRight size={16} className="text-gray-400" />
+          </button>
           {isInstallable && (
             <button onClick={() => { handleInstallClick(); onClose(); }} className={row}>
               <span className="flex items-center gap-2.5"><Smartphone size={16} className="text-dongker-600 dark:text-dongker-300" />Pasang aplikasi (PWA)</span>

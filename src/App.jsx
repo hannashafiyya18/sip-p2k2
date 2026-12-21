@@ -28,6 +28,8 @@ import GraduasiTab from './components/tabs/GraduasiTab';
 import SideRail from './components/layout/SideRail';
 import LoginScreen from './components/layout/LoginScreen';
 import KirimSiksPanel from './components/ui/KirimSiksPanel';
+import ImportWizard from './components/ui/ImportWizard';
+import KelolaKelompokTab from './components/tabs/KelolaKelompokTab';
 import SalinSiksPanel from './components/ui/SalinSiksPanel';
 import { useSinkronSudahSiks } from './hooks/useSinkronSudahSiks';
 
@@ -57,6 +59,9 @@ export default function App() {
   const [viewSettings, setViewSettings] = useState(() => { try { const saved = localStorage.getItem(STORAGE_KEY_VIEW_SETTINGS); return saved ? JSON.parse(saved) : { theme: 'light', density: 'normal' }; } catch { return { theme: 'light', density: 'normal' }; } });
   const [showViewMenu, setShowViewMenu] = useState(false); 
   const [data, setData] = useState([]);
+  // Salinan data terbaru untuk aksi tertunda (mis. "Batalkan" pindah KPM) yang dipanggil setelah render berikutnya.
+  const dataRef = useRef(data);
+  useEffect(() => { dataRef.current = data; }, [data]);
   const [history, setHistory] = useState([]);
   const [groupConfigs, setGroupConfigs] = useState({});
   const [currentConfig, setCurrentConfig] = useState(DEFAULT_CONFIG);
@@ -113,14 +118,12 @@ export default function App() {
   const [historyMetaOpen, setHistoryMetaOpen] = useState(false); // accordion "Detail Sesi" di modal edit riwayat
 
   const [dedupReview, setDedupReview] = useState(null);
-  const [pendingImport, setPendingImport] = useState(null);
-  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importWizardOpen, setImportWizardOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstallable, setIsInstallable] = useState(false);
 
   // REFS
   const mobileLoadMoreRef = useRef(null);
-  const fileInputRef = useRef(null);
   const ktpInputRef = useRef(null);
   const scrollContainerRef = useRef(null); 
   const prevSelectedGroupRef = useRef(selectedGroup);
@@ -351,11 +354,12 @@ export default function App() {
   }, [filteredData.length, visibleCount]);
 
   // UI ACTIONS
-  const showToast = (message, variant = 'success') => {
+  // `action` opsional: { label, onClick } — mis. tombol "Batalkan" (toast bertahan 10 detik).
+  const showToast = (message, variant = 'success', action = null) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToast({ show: true, message, variant });
+    setToast({ show: true, message, variant, action });
     // Peringatan diberi waktu baca lebih lama daripada notifikasi sukses biasa.
-    toastTimerRef.current = setTimeout(() => setToast({ show: false, message: '', variant: 'success' }), variant === 'warning' ? 5500 : 3000);
+    toastTimerRef.current = setTimeout(() => setToast({ show: false, message: '', variant: 'success' }), action ? 10000 : variant === 'warning' ? 5500 : 3000);
   };
   const showAlert = (title, message) => setModal({ isOpen: true, type: 'alert', title, message, onConfirm: null, variant: 'danger' });
   const showConfirm = (title, message, onConfirm, variant = 'danger') => setModal({ isOpen: true, type: 'confirm', title, message, onConfirm, variant });
@@ -1025,70 +1029,122 @@ export default function App() {
   const handleLogoKiriUpload = async (e) => { const file = e.target.files[0]; if (!file) return; try { const compressed = await compressImage(file); handleConfigChange('logoKiri', compressed); const ok = safeSetItem(STORAGE_KEY_LOGO_KIRI, compressed); showToast(ok ? "Logo Kiri Tersimpan Permanen" : "Logo dimuat, tapi memori lokal penuh — tidak tersimpan permanen"); } catch { showAlert("Error", "Gagal upload logo"); } };
   const handleLogoKananUpload = async (e) => { const file = e.target.files[0]; if (!file) return; try { const compressed = await compressImage(file); handleConfigChange('logoKanan', compressed); const ok = safeSetItem(STORAGE_KEY_LOGO_KANAN, compressed); showToast(ok ? "Logo Kanan Tersimpan Permanen" : "Logo dimuat, tapi memori lokal penuh — tidak tersimpan permanen"); } catch { showAlert("Error", "Gagal upload logo"); } };
 
-  // Ubah baris tabel (array of array) menjadi data KPM. Dipakai bersama oleh CSV & Excel.
-  // Baris ke-0 dianggap header dan dilewati. Urutan kolom mengikuti format ekspor resmi.
-  const rowsToKpmData = (rows) => {
-     const newData = []; let currentId = Date.now();
-     for (let i = 1; i < rows.length; i++) {
-         const raw = rows[i] || [];
-         const clean = raw.map(c => (c === null || c === undefined) ? "" : String(c).trim());
-         if (!clean[1]) continue; // lewati baris tanpa nama (termasuk baris kosong di Excel)
-         const components = {}; const parseComp = (idx, key) => { const val = parseInt(clean[idx]); if (!isNaN(val) && val > 0) components[key] = val; };
-         parseComp(11, 'balita'); parseComp(12, 'sd'); parseComp(13, 'smp'); parseComp(14, 'sma'); parseComp(15, 'disabilitas'); parseComp(16, 'lansia'); parseComp(17, 'hamil');
-         newData.push(sanitizeForFirestore({ id: currentId++, name: clean[1] || "No Name", noKK: clean[2] || "-", nik: clean[3] || "-", address: clean[4] || "-", group: clean[21] || "Umum", desa: clean[5] || "-", kecamatan: clean[6] || "-", kabupaten: clean[7] || "-", provinsi: clean[8] || "-", bpnt: clean[22] === 'YA', components, presence: false, status: null, understanding: '-', note: "", graduationStatus: null }));
-     }
-     return newData;
+  // --- IMPORT DATA KPM (wizard 4 langkah, lihat components/ui/ImportWizard.jsx) ---
+  // Firestore membatasi 500 operasi per batch; pakai 400 agar aman.
+  const writeKpmBatch = async (puts = [], deletes = []) => {
+      const ops = [...deletes.map(id => ({ del: true, id })), ...puts.map(item => ({ item }))];
+      for (let i = 0; i < ops.length; i += 400) {
+          const batch = writeBatch(db);
+          ops.slice(i, i + 400).forEach(op => {
+              const ref = doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(op.del ? op.id : op.item.id));
+              if (op.del) batch.delete(ref); else batch.set(ref, op.item);
+          });
+          await batch.commit();
+      }
   };
+  // Terapkan perubahan ke state lokal: ganti item yang id-nya sama, tambahkan yang baru, buang yang dihapus.
+  const applyKpmLocal = (puts = [], deletes = []) => setData(prev => {
+      const del = new Set(deletes); const byId = new Map(puts.map(p => [p.id, p]));
+      const kept = prev.filter(k => !del.has(k.id)).map(k => byId.get(k.id) || k);
+      const keptIds = new Set(kept.map(k => k.id));
+      return [...puts.filter(p => !keptIds.has(p.id)), ...kept];
+  });
 
-  const handleFileUpload = (event) => {
-     const file = event.target.files[0]; if (!file) return;
-     const fileName = (file.name || "").toLowerCase();
-     const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls');
-     const reader = new FileReader();
-     reader.onload = async (e) => {
-         try {
-             let rows = [];
-             if (isExcel) {
-                 const XLSX = await import('xlsx');
-                 const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-                 const sheet = wb.Sheets[wb.SheetNames[0]];
-                 rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "" });
-             } else {
-                 const text = typeof e.target.result === 'string' ? e.target.result : new TextDecoder().decode(e.target.result);
-                 rows = text.split('\n').map(line => {
-                     const l = line.replace(/\r$/, '');
-                     const parts = l.includes(';') ? l.split(';') : l.split(',');
-                     return parts.map(p => p ? p.replace(/^"|"$/g, '').trim() : "");
-                 });
-             }
-             const newData = rowsToKpmData(rows);
-             if (newData.length > 0) { setPendingImport(newData); setImportModalOpen(true); }
-             else { showAlert("Import Gagal", `Tidak ada baris data valid yang ditemukan di file ${isExcel ? 'Excel' : 'CSV'} ini. Periksa kembali format & urutan kolomnya.`); }
-         } catch (err) { console.error("Import gagal", err); showAlert("Error", `Gagal membaca file ${isExcel ? 'Excel' : 'CSV'}. Pastikan file tidak rusak dan urutan kolomnya sesuai.`); } finally { if(fileInputRef.current) fileInputRef.current.value = ""; }
-     };
-     if (isExcel) reader.readAsArrayBuffer(file); else reader.readAsText(file);
-  };
-
-  const processImport = async (newData, shouldReplace) => {
+  const handleImportSave = async (plan, mode) => {
+      const puts = plan.upserts.map(item => sanitizeForFirestore(item));
       try {
-          if (user && db) {
-              if (shouldReplace && data.length > 0) {
-                  const deleteChunkSize = 400;
-                  for (let i = 0; i < data.length; i += deleteChunkSize) {
-                      const chunk = data.slice(i, i + deleteChunkSize); const batch = writeBatch(db);
-                      chunk.forEach(item => { const ref = doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(item.id)); batch.delete(ref); });
-                      await batch.commit();
-                  }
-              }
-              const chunkSize = 400;
-              for (let i = 0; i < newData.length; i += chunkSize) {
-                    const chunk = newData.slice(i, i + chunkSize); const batch = writeBatch(db);
-                    chunk.forEach(item => { const ref = doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(item.id)); batch.set(ref, item); });
-                    await batch.commit();
-              }
-          } else { if (shouldReplace) setData(newData); else setData(prev => [...prev, ...newData]); }
-          showToast(`Berhasil mengimpor ${newData.length} data (${shouldReplace ? 'Ganti Data' : 'Tambah Data'})`); setImportModalOpen(false); setPendingImport(null);
-      } catch (e) { console.error("Import failed", e); showAlert("Error", "Gagal menyimpan data import ke database."); }
+          if (user && db) await writeKpmBatch(puts, plan.removeIds);
+          applyKpmLocal(puts, plan.removeIds);
+          const updated = plan.upserts.length - plan.added;
+          showToast(mode === 'update'
+              ? `Import selesai: ${updated} KPM diperbarui, ${plan.added} ditambahkan`
+              : mode === 'replace' ? `Data diganti: ${plan.added} KPM` : `${plan.added} KPM ditambahkan`);
+          setImportWizardOpen(false);
+          return true;
+      } catch (e) {
+          console.error("Import gagal disimpan", e?.code || e?.message);
+          showAlert("Gagal Menyimpan", "Sebagian data mungkin belum tersimpan ke database. Coba simpan lagi — mode \"Perbarui berdasarkan NIK\" aman diulang.");
+          return false;
+      }
+  };
+
+  // --- KELOLA KELOMPOK ---
+  // Ganti kelompok beberapa KPM. Memakai dataRef agar aksi "Batalkan" (dipanggil belakangan)
+  // tidak menimpa perubahan lain dengan salinan data yang sudah usang.
+  const reassignKpmGroups = async (changes) => {
+      const toById = new Map(changes.map(c => [c.id, c.to]));
+      const updated = dataRef.current.filter(k => toById.has(k.id)).map(k => sanitizeForFirestore({ ...k, group: toById.get(k.id) }));
+      if (user && db) await writeKpmBatch(updated, []);
+      applyKpmLocal(updated, []);
+      return updated.length;
+  };
+
+  // Nama kelompok di sesi Riwayat. Sesi gaya baru menyimpan foto di koleksi terpisah,
+  // jadi base64-nya tidak boleh ikut ditulis balik ke dokumen sesi.
+  const renameGroupInHistory = async (from, to) => {
+      const next = history.filter(h => h.groupName === from).map(h => ({
+          ...h, groupName: to,
+          details: Array.isArray(h.details) ? h.details.map(d => (d.group === from ? { ...d, group: to } : d)) : h.details,
+      }));
+      const byId = new Map(next.map(h => [h.id, h]));
+      setHistory(prev => prev.map(h => byId.get(h.id) || h));
+      if (user && db) {
+          for (const h of next) await setDoc(doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(h.id)), sanitizeForFirestore(h.hasFoto ? { ...h, fotoKegiatan: null } : h));
+      }
+      return next.length;
+  };
+
+  // Konfigurasi laporan (tempat, jam, dll.) ikut pindah ke nama kelompok baru.
+  const moveGroupConfig = (from, to) => {
+      if (!groupConfigs[from]) return;
+      const next = { ...groupConfigs };
+      if (!next[to]) {
+          const cfg = next[from];
+          next[to] = { ...cfg, tempat: cfg.tempat === `Rumah Ketua Kelompok ${from}` ? `Rumah Ketua Kelompok ${to}` : cfg.tempat };
+      }
+      delete next[from];
+      setGroupConfigs(next); safeSetItem(STORAGE_KEY_CONFIG, JSON.stringify(next));
+  };
+
+  /** Ganti nama kelompok. Bila `to` sudah ada, ini sama dengan menggabungkan. */
+  const handleRenameGroup = async (from, to, { includeHistory = false } = {}) => {
+      const target = String(to || '').replace(/\s+/g, ' ').trim();
+      if (!target || target === from) return false;
+      try {
+          const n = await reassignKpmGroups(dataRef.current.filter(k => k.group === from).map(k => ({ id: k.id, to: target })));
+          const h = includeHistory ? await renameGroupInHistory(from, target) : 0;
+          moveGroupConfig(from, target);
+          [setSelectedGroup, setSelectedGroupJurnal, setHistoryFilterGroup, setSemesterGroup, setBulananGroup].forEach(set => set(g => (g === from ? target : g)));
+          showToast(`${n} KPM kini di "${target}"${h ? ` · ${h} sesi Riwayat ikut diganti` : ''}`);
+          return true;
+      } catch (e) {
+          console.error("Ganti kelompok gagal", e?.code || e?.message);
+          showAlert("Gagal Menyimpan", "Perubahan kelompok belum tersimpan ke database. Periksa koneksi lalu coba lagi.");
+          return false;
+      }
+  };
+
+  /** Pindahkan KPM terpilih ke kelompok lain; bisa dibatalkan dari toast selama 10 detik. */
+  const handleMoveKpm = async (ids, to) => {
+      const target = String(to || '').replace(/\s+/g, ' ').trim();
+      if (!target || ids.length === 0) return false;
+      const idSet = new Set(ids);
+      const before = dataRef.current.filter(k => idSet.has(k.id)).map(k => ({ id: k.id, to: k.group }));
+      try {
+          const n = await reassignKpmGroups(ids.map(id => ({ id, to: target })));
+          showToast(`${n} KPM dipindah ke "${target}"`, 'success', {
+              label: 'Batalkan',
+              onClick: async () => {
+                  try { await reassignKpmGroups(before); showToast('Pemindahan dibatalkan'); }
+                  catch (e) { console.error("Batal pindah gagal", e?.code || e?.message); showAlert("Gagal", "Pemindahan tidak bisa dibatalkan. Pindahkan kembali secara manual."); }
+              },
+          });
+          return true;
+      } catch (e) {
+          console.error("Pindah KPM gagal", e?.code || e?.message);
+          showAlert("Gagal Menyimpan", "KPM belum dipindah. Periksa koneksi lalu coba lagi.");
+          return false;
+      }
   };
 
   // --- BACKUP & RESTORE ---
@@ -1337,7 +1393,11 @@ export default function App() {
       <div className="fixed top-4 inset-x-0 z-[100] flex justify-center px-3 pointer-events-none animate-in slide-in-from-top-4 fade-in duration-300">
         <div className={`pointer-events-auto flex items-center gap-3 w-full max-w-sm rounded-2xl px-4 py-3 bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/70 dark:border-gray-700/70 shadow-xl shadow-black/10 ring-1 ${ring}`}>
           <span className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center ${chip}`}><ToastIcon size={18} strokeWidth={2.5} /></span>
-          <p className="text-sm font-semibold leading-snug text-gray-800 dark:text-gray-100">{toast.message}</p>
+          <p className="flex-1 text-sm font-semibold leading-snug text-gray-800 dark:text-gray-100">{toast.message}</p>
+          {toast.action && (
+            <button onClick={() => { const act = toast.action; if (toastTimerRef.current) clearTimeout(toastTimerRef.current); setToast({ show: false, message: '', variant: 'success' }); act.onClick(); }}
+              className="shrink-0 h-9 px-3 rounded-lg bg-dongker-600 text-white text-[13px] font-bold active:scale-95 transition">{toast.action.label}</button>
+          )}
         </div>
       </div>
     );
@@ -1604,7 +1664,7 @@ export default function App() {
       <SideRail
         activeTab={activeTab} setActiveTab={setActiveTab}
         counts={{ input: data.length, jurnal: data.filter(d => d.note && d.note.trim() !== '').length, history: history.length, graduasi: filteredGraduationData.length }}
-        handleFileUpload={handleFileUpload} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
+        onOpenImport={() => setImportWizardOpen(true)} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
         showViewMenu={showViewMenu} setShowViewMenu={setShowViewMenu} viewSettings={viewSettings} setViewSettings={setViewSettings}
         isInstallable={isInstallable} handleInstallClick={handleInstallClick}
         user={user} handleLogin={handleLogin} handleLogout={handleLogout} cloudOffline={cloudOffline}
@@ -1612,7 +1672,7 @@ export default function App() {
 
       <Header 
         activeTab={activeTab} setActiveTab={setActiveTab} isInstallable={isInstallable}
-        handleInstallClick={handleInstallClick} fileInputRef={fileInputRef} handleFileUpload={handleFileUpload}
+        handleInstallClick={handleInstallClick} onOpenImport={() => setImportWizardOpen(true)}
         showViewMenu={showViewMenu} setShowViewMenu={setShowViewMenu} viewSettings={viewSettings}
         setViewSettings={setViewSettings} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
         user={user} handleLogin={handleLogin} handleLogout={handleLogout}
@@ -1662,6 +1722,14 @@ export default function App() {
               cardColor={cardColor} textColor={textColor} filteredGraduationData={filteredGraduationData}
               handleCancelGraduation={handleCancelGraduation} handleUpdateGraduationStatus={handleUpdateGraduationStatus}
               generateGraduationLetter={generateGraduationLetter} isGeneratingPDF={isGeneratingPDF}
+            />
+        )}
+
+        {activeTab === 'kelompok' && (
+            <KelolaKelompokTab
+              data={data} history={history}
+              onRename={handleRenameGroup} onMove={handleMoveKpm}
+              onOpenImport={() => setImportWizardOpen(true)}
             />
         )}
 
@@ -1866,49 +1934,8 @@ export default function App() {
           );
       })()}
 
-      {importModalOpen && pendingImport && (
-          <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
-              <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-2xl max-w-lg w-full animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
-                  <div className="flex items-center gap-3 mb-4">
-                      <div className="w-11 h-11 bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 rounded-xl flex items-center justify-center shrink-0"><FileText size={22}/></div>
-                      <div>
-                          <h3 className="font-bold text-lg dark:text-white leading-tight">Pratinjau Import Data</h3>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">Terbaca <span className="font-bold text-blue-600 dark:text-blue-400">{pendingImport.length} KPM</span> — periksa dulu sebelum diimpor</p>
-                      </div>
-                  </div>
-                  <div className="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden mb-3">
-                      <table className="w-full text-xs">
-                          <thead>
-                              <tr className="bg-gray-50 dark:bg-gray-900 text-gray-500 dark:text-gray-400">
-                                  <th className="text-left font-bold px-3 py-2">Nama</th>
-                                  <th className="text-left font-bold px-3 py-2">NIK</th>
-                                  <th className="text-left font-bold px-3 py-2">Kelompok</th>
-                                  <th className="text-center font-bold px-3 py-2">Komponen</th>
-                              </tr>
-                          </thead>
-                          <tbody>
-                              {pendingImport.slice(0, 5).map((row, i) => (
-                                  <tr key={i} className="border-t border-gray-100 dark:border-gray-700">
-                                      <td className="px-3 py-2 font-bold text-gray-800 dark:text-gray-100 truncate max-w-[140px]">{row.name}</td>
-                                      <td className="px-3 py-2 text-gray-500 dark:text-gray-400 truncate max-w-[110px]">{row.nik}</td>
-                                      <td className="px-3 py-2 text-gray-500 dark:text-gray-400 truncate max-w-[100px]">{row.group}</td>
-                                      <td className="px-3 py-2 text-center text-gray-600 dark:text-gray-300 font-bold">{Object.values(row.components || {}).reduce((a, b) => a + b, 0)}</td>
-                                  </tr>
-                              ))}
-                          </tbody>
-                      </table>
-                      {pendingImport.length > 5 && <p className="text-xs text-gray-400 text-center py-1.5 bg-gray-50 dark:bg-gray-900 border-t border-gray-100 dark:border-gray-700">…dan {pendingImport.length - 5} baris lainnya</p>}
-                  </div>
-                  <p className="text-xs text-gray-400 dark:text-gray-500 mb-4">Jika nama/kelompok terlihat salah kolom, kemungkinan urutan kolom file berbeda — batalkan dan periksa file-nya.</p>
-                  <div className="flex flex-col gap-2.5">
-                      <button onClick={() => processImport(pendingImport, false)} className="p-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 active:scale-[0.98]"><Plus size={16}/> Tambahkan ke Data Sekarang</button>
-                      {data.length > 0 && (
-                          <button onClick={() => processImport(pendingImport, true)} className="p-3 rounded-xl bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400 font-bold hover:bg-red-100 dark:hover:bg-red-900/40 transition text-sm flex items-center justify-center gap-2 border border-red-200 dark:border-red-900 active:scale-[0.98]"><RefreshCw size={16}/> Ganti Semua Data Lama ({data.length} KPM)</button>
-                      )}
-                      <button onClick={() => { setImportModalOpen(false); setPendingImport(null); }} className="p-3 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold hover:bg-gray-200 dark:hover:bg-gray-600 transition text-sm active:scale-[0.98]">Batal</button>
-                  </div>
-              </div>
-          </div>
+      {importWizardOpen && (
+          <ImportWizard existingData={data} onClose={() => setImportWizardOpen(false)} onSave={handleImportSave} />
       )}
 
       {editingHistory && (

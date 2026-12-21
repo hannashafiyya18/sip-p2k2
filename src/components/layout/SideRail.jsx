@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, NotebookPen, CalendarDays, GraduationCap, Upload, Wrench, Settings, UserX } from 'lucide-react';
+import { Users, NotebookPen, CalendarDays, GraduationCap, Upload, Wrench, Settings, UserX, Layers } from 'lucide-react';
 import AppLogo from '../ui/AppLogo';
 import ViewMenu from './ViewMenu';
 
@@ -13,7 +13,7 @@ const NAV = [
 // Rail samping (laptop): navigasi utama + alat yang di HP ada di menu Pengaturan.
 export default function SideRail({
   activeTab, setActiveTab, counts = {},
-  handleFileUpload, setShowReportConfig, setIsConfigOpen,
+  onOpenImport, setShowReportConfig, setIsConfigOpen,
   showViewMenu, setShowViewMenu, viewSettings, setViewSettings,
   isInstallable, handleInstallClick,
   user, handleLogin, handleLogout, cloudOffline,
@@ -47,10 +47,13 @@ export default function SideRail({
       <div className="flex-1" />
 
       <div className="flex flex-col gap-0.5">
-        <label className={`${tool} cursor-pointer`}>
+        <button onClick={onOpenImport} className={tool}>
           <Upload size={17} /> Import CSV / Excel
-          <input type="file" className="hidden" accept=".csv,.xlsx,.xls" onChange={handleFileUpload} />
-        </label>
+        </button>
+        <button onClick={() => setActiveTab('kelompok')} aria-current={activeTab === 'kelompok' ? 'page' : undefined}
+          className={`${tool} ${activeTab === 'kelompok' ? 'bg-white/15 text-white' : ''}`}>
+          <Layers size={17} /> Kelola kelompok
+        </button>
         <button onClick={() => { setShowReportConfig(true); setIsConfigOpen(true); setActiveTab('input'); }} className={tool}>
           <Wrench size={17} /> Konfigurasi laporan
         </button>
@@ -78,7 +81,7 @@ export default function SideRail({
           <ViewMenu
             placement="up" onClose={() => setShowViewMenu(false)}
             viewSettings={viewSettings} setViewSettings={setViewSettings}
-            isInstallable={isInstallable} handleInstallClick={handleInstallClick} handleFileUpload={handleFileUpload}
+            isInstallable={isInstallable} handleInstallClick={handleInstallClick} onOpenImport={onOpenImport}
             setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen} setActiveTab={setActiveTab}
             user={user} handleLogout={handleLogout}
           />
