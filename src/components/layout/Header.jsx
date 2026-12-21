@@ -8,7 +8,7 @@ import AppLogo from '../ui/AppLogo';
 export default function Header({
   setActiveTab,
   isInstallable, handleInstallClick,
-  handleFileUpload,
+  onOpenImport,
   showViewMenu, setShowViewMenu,
   viewSettings, setViewSettings,
   setShowReportConfig, setIsConfigOpen,
@@ -41,7 +41,7 @@ export default function Header({
             <ViewMenu
               placement="down" onClose={() => setShowViewMenu(false)}
               viewSettings={viewSettings} setViewSettings={setViewSettings}
-              isInstallable={isInstallable} handleInstallClick={handleInstallClick} handleFileUpload={handleFileUpload}
+              isInstallable={isInstallable} handleInstallClick={handleInstallClick} onOpenImport={onOpenImport}
               setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen} setActiveTab={setActiveTab}
               user={user} handleLogout={handleLogout}
             />
