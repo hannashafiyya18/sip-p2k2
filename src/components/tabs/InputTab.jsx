@@ -10,6 +10,7 @@ import { PKH_MODULES } from '../../utils/constants';
 import { formatRupiah, workingStatus } from '../../utils/helpers';
 import DateBlock from '../ui/DateBlock';
 import PageHead from '../ui/PageHead';
+import TandaGeotag from '../ui/TandaGeotag';
 import EmptyState from '../ui/EmptyState';
 import CountUp from '../ui/CountUp';
 import KpmCard from '../ui/KpmCard';
@@ -274,6 +275,7 @@ export default function InputTab({
                                       </label>
                                       {currentConfig.fotoKegiatan && <div className="w-11 h-11 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 shrink-0"><img src={currentConfig.fotoKegiatan} alt="Preview" className="w-full h-full object-cover"/></div>}
                                   </div>
+                                  <TandaGeotag foto={currentConfig.fotoKegiatan} />
                               </div>
                           </div>
                       </div>
