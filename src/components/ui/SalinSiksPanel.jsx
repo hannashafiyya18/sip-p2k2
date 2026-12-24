@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { X, ArrowLeft, Copy, Check, CheckCircle, Camera, FileText, AlertTriangle, ExternalLink } from 'lucide-react';
+import { X, ArrowLeft, Copy, Check, CheckCircle, Camera, FileText, AlertTriangle, ExternalLink, Bot, Download } from 'lucide-react';
 import { SIKS_MATERI } from '../../utils/constants';
 import { tanggalPanjangID } from '../../utils/siksGenerator';
+import { SIKS_URL, buatPerintahAgen, tanggalDMY, tebakPeriodeSalur } from '../../utils/paketAgenSiks';
 
 // Batas berkas di form SIKS-NG (info box wizard): dokumentasi & dokumen pendukung ≤500 KB.
 const BATAS_BERKAS_KB = 500;
-const SIKS_URL = 'https://siks.kemensos.go.id/pkh/p2k2';
 
 const ukuranDataUrlKB = (dataUrl) => {
   if (!dataUrl) return 0;
@@ -16,11 +16,6 @@ const ukuranDataUrlKB = (dataUrl) => {
 
 // NIK tampil seperti di SIKS-NG: 12 digit awal terlihat, sisanya tersamar.
 const nikSamar = (nik) => (nik && nik.length === 16 ? `${nik.slice(0, 12)}••••` : '—');
-
-const tanggalDMY = (iso) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || '—';
-};
 
 const KELAS_HADIR = {
   HADIR: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -62,13 +57,19 @@ function Baris({ no, kunci, label, cara, nilai, salinTeks, children, centang, ta
  * disalin sekali klik. Dipakai saat bot tidak bisa masuk (SIKS-NG memblokir
  * browser otomatis) — pendamping mengisi sendiri di Chrome biasa.
  */
-export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, onKembali, onTutup, onUnduhFoto, onUnduhPdf, onTandaiSudah, onToast }) {
+export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, onKembali, onTutup, onUnduhAgen, onUnduhFoto, onUnduhPdf, onTandaiSudah, onToast }) {
   const keg = ekspor.json.kegiatan;
   const peserta = ekspor.json.peserta;
   const [tersalin, setTersalin] = useState(null);
   const [centang, setCentang] = useState(() => new Set());
+  const [periode, setPeriode] = useState(() => keg.periodeSalur || tebakPeriodeSalur(keg.tanggal));
 
   const fotoKB = ukuranDataUrlKB(sesi.fotoKegiatan);
+  const perintahAgen = buatPerintahAgen(ekspor.json, {
+    periodeSalur: periode.trim(),
+    fotoName: sesi.fotoKegiatan ? namaBerkas.fotoName : '',
+    pdfName: namaBerkas.pdfName,
+  });
   const nomorMateri = SIKS_MATERI.indexOf(keg.materiSiks) + 1;
 
   const tandai = (kunci) => setCentang((prev) => {
@@ -126,12 +127,32 @@ export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, onKembali, onT
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-4">
+          <section className="mt-4 rounded-2xl border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-900/20 p-4">
+            <h4 className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100"><Bot size={16} className="text-blue-600 dark:text-blue-400" /> Isi dengan agen AI di browser</h4>
+            <p className="text-xs text-gray-600 dark:text-gray-300 mt-1 leading-relaxed">
+              Buka SIKS-NG dan login sendiri, lalu kirim berkas perintah (.txt) ke extension AI di tab itu. Agen diminta menunggu persetujuan Anda sebelum menyimpan.
+            </p>
+            <label className="block mt-3 text-xs font-bold text-gray-600 dark:text-gray-300" htmlFor="periode-salur">Periode Salur Bansos</label>
+            <input id="periode-salur" type="text" value={periode} onChange={(e) => setPeriode(e.target.value)} placeholder="mis. PKH OKT - DES 2026"
+              className="mt-1 w-full p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Terisi otomatis dari tanggal kegiatan. Samakan dengan pilihan di SIKS-NG.</p>
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button type="button" onClick={() => onUnduhAgen(perintahAgen)} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold bg-blue-600 text-white hover:bg-blue-700 transition active:scale-95"><Download size={15} /> Unduh paket ({sesi.fotoKegiatan ? 3 : 2} berkas)</button>
+              <button type="button" onClick={() => salin('perintah-agen', perintahAgen)} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-100 dark:bg-gray-800 dark:text-blue-300 dark:border-blue-900/60 transition active:scale-95">
+                {tersalin === 'perintah-agen' ? <><Check size={15} /> Tersalin</> : <><Copy size={15} /> Salin perintah</>}
+              </button>
+            </div>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">
+              Berkas .txt memuat nama KPM, 12 digit awal NIK, dan status hadir, tanpa No. KK. Cukup kirim .txt itu ke agen; foto dan PDF Anda unggah sendiri ke SIKS-NG.
+            </p>
+          </section>
+
           <h4 className="mt-4 mb-1 text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">Tab P2K2</h4>
           <Baris {...st} no={1} kunci="nama" label="Nama Kegiatan" cara={`${keg.nama.length}/100 karakter`} nilai={keg.nama} salinTeks={keg.nama} />
           <Baris {...st} no={2} kunci="materi" label="Materi" cara={`pilih opsi nomor ${nomorMateri}`} nilai={keg.materiSiks} />
           <Baris {...st} no={3} kunci="modul" label="Modul" cara="aktif setelah Materi dipilih — pilih satu-satunya opsi" nilai={keg.modulSiks} />
           <Baris {...st} no={4} kunci="periode" label="Periode Salur Bansos" cara="pilih dari daftar"
-            nilai={keg.periodeSalur || 'Pilih periode salur yang sedang berjalan (mis. "PKH OKT - DES 2026").'} />
+            nilai={periode.trim() || 'Pilih periode salur yang sedang berjalan (mis. "PKH OKT - DES 2026").'} />
           <Baris {...st} no={5} kunci="tempat" label="Tempat Kegiatan" nilai={keg.tempat} salinTeks={keg.tempat} />
           <Baris {...st} no={6} kunci="tanggal" label="Tanggal Acara" cara="ketik di kolom tanggal" nilai={`${tanggalDMY(keg.tanggal)} (${tanggalPanjangID(keg.tanggal)})`} />
           <Baris {...st} no={7} kunci="jam" label="Jam Mulai / Menit Mulai / Jam Selesai / Menit Selesai" cara="4 pilihan">

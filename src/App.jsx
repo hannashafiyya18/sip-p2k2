@@ -35,6 +35,7 @@ import { useSinkronSudahSiks } from './hooks/useSinkronSudahSiks';
 
 import { matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, matchMateri } from './services/aiAgent';
 import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, unduhDataUrl, bacaIdsSukses, namaKegiatanSIKS, buildUraianSIKS, padatkanUraianSiks, PEMATERI_JABATAN_DEFAULT, INSTANSI_DEFAULT, INSTANSI_CEPAT } from './utils/siksGenerator';
+import { unduhTeks } from './utils/paketAgenSiks';
 
 // --- KOMPONEN BANTUAN UI ---
 const renderComponentBadges = (comps, isCompact) => {
@@ -748,6 +749,7 @@ export default function App() {
     const fname = namaFileExport(exportSiks, exportSiksForm.tanggal);
     return {
       fname,
+      agenName: fname.replace(/^export-siks-/, "perintah-agen-").replace(/\.json$/, ".txt"),
       fotoName: fname.replace(/^export-siks-/, "foto-").replace(/\.json$/, ".jpg"),
       pdfName: fname.replace(/^export-siks-/, "pemantauan-").replace(/\.json$/, ".pdf"),
     };
@@ -769,6 +771,13 @@ export default function App() {
     const res = buildExportKegiatan(exportSiks, exportSiksForm);
     if (res.masalah.length) { showAlert("Belum Bisa Disalin", res.masalah.join("\n")); return; }
     setSalinSiks(true);
+  };
+  // Paket untuk agen AI di browser pendamping: perintah .txt + foto + PDF pemantauan.
+  const unduhPaketAgen = (perintah) => {
+    const { agenName, fotoName, pdfName } = namaBerkasSiks();
+    unduhTeks(agenName, perintah);
+    if (exportSiks.fotoKegiatan) unduhDataUrl(fotoName, exportSiks.fotoKegiatan);
+    if (unduhPdfPemantauanSiks(pdfName)) showToast(`Paket diunduh. Kirim ${agenName} ke agen AI di tab SIKS-NG.`);
   };
   const tandaiSudahSalinManual = () => {
     if (!exportSiks) return;
@@ -1424,6 +1433,8 @@ export default function App() {
           sesi={exportSiks}
           ekspor={exs}
           sudahSiks={history.some((h) => String(h.id) === String(exportSiks.id) && h.siks === 'sudah')}
+          namaBerkas={namaBerkasSiks()}
+          onUnduhAgen={unduhPaketAgen}
           onKembali={() => setSalinSiks(false)}
           onTutup={closeExportSiks}
           onUnduhFoto={() => unduhDataUrl(namaBerkasSiks().fotoName, exportSiks.fotoKegiatan)}
@@ -1581,7 +1592,7 @@ export default function App() {
           <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-gray-100 dark:border-gray-700/60 bg-white dark:bg-gray-800 pb-safe">
             {!exportDariAntrean && (
               <button onClick={bukaSalinSiks} disabled={exs.masalah.length > 0} title="Tampilkan isian berurutan seperti form SIKS-NG untuk disalin-tempel sendiri di Chrome" className="w-full mb-3 py-3 rounded-xl font-bold border-2 border-blue-600 text-blue-700 dark:text-blue-300 dark:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
-                <Copy size={16}/> Salin Manual (isi sendiri di SIKS-NG)
+                <Copy size={16}/> Salin Manual / Agen AI (isi di SIKS-NG)
               </button>
             )}
             <div className="flex gap-3">
