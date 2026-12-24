@@ -28,9 +28,9 @@ const kunciNama = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
 /**
  * Susun teks yang dikirim ke agen AI.
  * @param {object} json   hasil buildExportKegiatan().json (sudah lolos pemeriksaan)
- * @param {object} opsi   { periodeSalur, fotoName, pdfName } — fotoName kosong bila sesi tanpa foto
+ * @param {object} opsi   { periodeSalur, fotoName, fotoBergeotag, pdfName } — fotoName kosong bila sesi tanpa foto
  */
-export function buatPerintahAgen(json, { periodeSalur, fotoName, pdfName }) {
+export function buatPerintahAgen(json, { periodeSalur, fotoName, fotoBergeotag, pdfName }) {
   const keg = json.kegiatan;
   const peserta = json.peserta;
   const [jamMulai, menitMulai] = keg.jamMulai.split(':');
@@ -86,7 +86,7 @@ ${keg.uraian}
 
 BAGIAN 2 - DOKUMEN
 Berkas ada di komputer saya. Setelah kolom lain terisi, berhenti dan minta saya mengunggah sendiri:
-- Dokumentasi Kegiatan (JPG/PNG ber-geotag, maks 500 KB): ${fotoName || 'belum ada di aplikasi, saya siapkan dari HP'}
+- Dokumentasi Kegiatan (JPG/PNG ber-geotag, maks 500 KB): ${!fotoName ? 'belum ada di aplikasi, saya siapkan dari HP' : fotoBergeotag ? fotoName : 'foto di aplikasi tidak punya lokasi, saya siapkan foto aslinya dari HP'}
 - Dokumen Pendukung (PDF, maks 500 KB): scan daftar hadir bertanda tangan, atau ${pdfName}
 Lanjutkan setelah saya bilang berkas sudah terunggah.
 

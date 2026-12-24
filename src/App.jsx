@@ -3,7 +3,7 @@ import {
   CheckCircle, Loader2, Eye, X, FileText, Plus, RefreshCw,
   History, CheckCheck, Save, Search, Check, Minus, AlertTriangle,
   Camera, Image as ImageIcon, HelpCircle, ScanLine, Copy, Download, FileSpreadsheet,
-  ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX
+  ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX, Send
 } from 'lucide-react';
 
 // --- IMPORT FIREBASE ---
@@ -36,6 +36,8 @@ import { useSinkronSudahSiks } from './hooks/useSinkronSudahSiks';
 import { matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, matchMateri } from './services/aiAgent';
 import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, unduhDataUrl, bacaIdsSukses, namaKegiatanSIKS, buildUraianSIKS, padatkanUraianSiks, PEMATERI_JABATAN_DEFAULT, INSTANSI_DEFAULT, INSTANSI_CEPAT } from './utils/siksGenerator';
 import { unduhTeks } from './utils/paketAgenSiks';
+import { kompresFotoKegiatan } from './utils/geotagFoto';
+import TandaGeotag from './components/ui/TandaGeotag';
 
 // --- KOMPONEN BANTUAN UI ---
 const renderComponentBadges = (comps, isCompact) => {
@@ -145,6 +147,7 @@ export default function App() {
   const [kirimSiksIds, setKirimSiksIds] = useState(null);         // null = panel tertutup
   const [formSiksAntrean, setFormSiksAntrean] = useState({});     // { [id sesi]: form export hasil perbaikan }
   const [exportDariAntrean, setExportDariAntrean] = useState(false); // modal Export dibuka dari panel Kirim
+  const [memuatFotoSiks, setMemuatFotoSiks] = useState(null);   // foto sesi masih diunduh dari cloud
   const [salinSiks, setSalinSiks] = useState(false); // modal Export beralih ke mode Salin Manual
   // const [isAiLoading, setIsAiLoading] = useState(false);
 
@@ -727,11 +730,16 @@ export default function App() {
   const openExportSiks = async (h, opsi = {}) => {
     setExportSiks(h);
     setExportDariAntrean(!!opsi.dariAntrean);
-    setExportSiksForm((opsi.dariAntrean && formSiksAntrean[String(h.id)]) || defaultFormExport(h, currentConfig.pendamping || DEFAULT_CONFIG.pendamping));
+    const form = (opsi.dariAntrean && formSiksAntrean[String(h.id)]) || defaultFormExport(h, currentConfig.pendamping || DEFAULT_CONFIG.pendamping);
+    setExportSiksForm(form);
     setTambahPemateri(false);
+    // Jalur utama langsung ke panel Input SIKS; formulir hanya muncul bila isiannya bermasalah.
+    setSalinSiks(!opsi.dariAntrean && buildExportKegiatan(h, form).masalah.length === 0);
     // Foto sesi baru disimpan terpisah; ambil dulu supaya berkas foto & label "3 file" benar.
     if (!h.fotoKegiatan && h.hasFoto) {
+      setMemuatFotoSiks(h.id);
       const foto = await muatFotoSesi({ db, appId, uid: user?.uid, item: h });
+      setMemuatFotoSiks(prev => (prev === h.id ? null : prev));
       if (foto) setExportSiks(prev => (prev && prev.id === h.id ? { ...prev, fotoKegiatan: foto } : prev));
     }
   };
@@ -895,9 +903,9 @@ export default function App() {
       if (!file) return;
       setIsCompressing(true);
       try {
-          const compressed = await compressImage(file);
-          setTempHistoryMeta(prev => ({ ...prev, fotoKegiatan: compressed }));
-          showToast("Foto dokumentasi diperbarui sementara");
+          const { dataUrl, geotag } = await kompresFotoKegiatan(file);
+          setTempHistoryMeta(prev => ({ ...prev, fotoKegiatan: dataUrl }));
+          showToast(geotag ? "Foto dokumentasi diperbarui sementara, lokasi ikut tersimpan" : "Foto dimuat, tetapi tidak punya data lokasi. SIKS-NG meminta foto ber-geotag; pakai foto asli dari kamera.", geotag ? 'success' : 'warning');
       } catch {
           showAlert("Error", "Gagal memproses foto dokumentasi");
       } finally {
@@ -1034,7 +1042,7 @@ export default function App() {
   const handleConfigChange = (field, value) => { const newConfig = { ...currentConfig, [field]: value }; setCurrentConfig(newConfig); const newConfigs = { ...groupConfigs, [selectedGroup]: newConfig }; setGroupConfigs(newConfigs); safeSetItem(STORAGE_KEY_CONFIG, JSON.stringify(newConfigs)); };
   // Nama Pendamping bersifat global: satu kali ubah, berlaku ke semua kelompok.
   const handlePendampingChange = (value) => { const newConfig = { ...currentConfig, pendamping: value }; setCurrentConfig(newConfig); const newConfigs = { ...groupConfigs }; Object.keys(newConfigs).forEach(g => { newConfigs[g] = { ...newConfigs[g], pendamping: value }; }); newConfigs[selectedGroup] = newConfig; setGroupConfigs(newConfigs); safeSetItem(STORAGE_KEY_CONFIG, JSON.stringify(newConfigs)); };
-  const handlePhotoUpload = async (e) => { const file = e.target.files[0]; if (!file) return; setIsCompressing(true); try { const compressed = await compressImage(file); handleConfigChange('fotoKegiatan', compressed); showToast("Foto berhasil dimuat"); } catch { showAlert("Error", "Gagal memproses foto"); } finally { setIsCompressing(false); } };
+  const handlePhotoUpload = async (e) => { const file = e.target.files[0]; if (!file) return; setIsCompressing(true); try { const { dataUrl, geotag } = await kompresFotoKegiatan(file); handleConfigChange('fotoKegiatan', dataUrl); showToast(geotag ? "Foto berhasil dimuat, lokasi ikut tersimpan" : "Foto dimuat, tetapi tidak punya data lokasi. SIKS-NG meminta foto ber-geotag; pakai foto asli dari kamera.", geotag ? 'success' : 'warning'); } catch { showAlert("Error", "Gagal memproses foto"); } finally { setIsCompressing(false); } };
   const handleLogoKiriUpload = async (e) => { const file = e.target.files[0]; if (!file) return; try { const compressed = await compressImage(file); handleConfigChange('logoKiri', compressed); const ok = safeSetItem(STORAGE_KEY_LOGO_KIRI, compressed); showToast(ok ? "Logo Kiri Tersimpan Permanen" : "Logo dimuat, tapi memori lokal penuh — tidak tersimpan permanen"); } catch { showAlert("Error", "Gagal upload logo"); } };
   const handleLogoKananUpload = async (e) => { const file = e.target.files[0]; if (!file) return; try { const compressed = await compressImage(file); handleConfigChange('logoKanan', compressed); const ok = safeSetItem(STORAGE_KEY_LOGO_KANAN, compressed); showToast(ok ? "Logo Kanan Tersimpan Permanen" : "Logo dimuat, tapi memori lokal penuh — tidak tersimpan permanen"); } catch { showAlert("Error", "Gagal upload logo"); } };
 
@@ -1434,6 +1442,7 @@ export default function App() {
           ekspor={exs}
           sudahSiks={history.some((h) => String(h.id) === String(exportSiks.id) && h.siks === 'sudah')}
           namaBerkas={namaBerkasSiks()}
+          memuatFoto={memuatFotoSiks === exportSiks.id}
           onUnduhAgen={unduhPaketAgen}
           onKembali={() => setSalinSiks(false)}
           onTutup={closeExportSiks}
@@ -1453,7 +1462,7 @@ export default function App() {
           <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-3 border-b border-gray-100 dark:border-gray-700/60">
             <div className="flex items-start justify-between gap-3 mb-3">
               <div>
-                <h3 className="font-bold text-lg dark:text-white leading-tight">Export SIKS-NG</h3>
+                <h3 className="font-bold text-lg dark:text-white leading-tight">Isian SIKS-NG</h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Sesi: <b className="text-gray-700 dark:text-gray-200">{exportSiks.groupName}</b> · {exportSiks.date} · {exportSiks.details ? exportSiks.details.length : 0} peserta</p>
               </div>
               <button onClick={closeExportSiks} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full shrink-0" aria-label="Tutup" title="Tutup"><X size={18} className="dark:text-white"/></button>
@@ -1576,7 +1585,7 @@ export default function App() {
             </div>
 
             <div className="rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40 px-3.5 py-2.5 text-xs leading-relaxed text-blue-700 dark:text-blue-300">
-              ⬇️ Export menghasilkan 3 berkas di folder unduhan: <b>JSON</b> (data kegiatan + presensi), <b>foto kegiatan</b>{exportSiks.fotoKegiatan ? "" : " (sesi ini belum punya foto — dilewati)"}, dan <b>PDF pemantauan</b> (format centang). Bot otomatis menemukan foto & PDF lewat nama file di dalam JSON — simpan ketiganya di <b>folder yang sama</b>.
+              Khusus cara lama (bot), ada 3 berkas di folder unduhan: <b>JSON</b> (data kegiatan + presensi), <b>foto kegiatan</b>{exportSiks.fotoKegiatan ? "" : " (sesi ini belum punya foto — dilewati)"}, dan <b>PDF pemantauan</b> (format centang). Bot otomatis menemukan foto & PDF lewat nama file di dalam JSON — simpan ketiganya di <b>folder yang sama</b>.
             </div>
 
             {exs.peringatan.length > 0 && (
@@ -1590,24 +1599,23 @@ export default function App() {
 
           {/* Kaki tetap terlihat: tombol utama selalu terjangkau tanpa perlu menggulir */}
           <div className="shrink-0 px-5 sm:px-6 py-4 border-t border-gray-100 dark:border-gray-700/60 bg-white dark:bg-gray-800 pb-safe">
-            {!exportDariAntrean && (
-              <button onClick={bukaSalinSiks} disabled={exs.masalah.length > 0} title="Tampilkan isian berurutan seperti form SIKS-NG untuk disalin-tempel sendiri di Chrome" className="w-full mb-3 py-3 rounded-xl font-bold border-2 border-blue-600 text-blue-700 dark:text-blue-300 dark:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
-                <Copy size={16}/> Salin Manual / Agen AI (isi di SIKS-NG)
-              </button>
-            )}
             <div className="flex gap-3">
               <button onClick={closeExportSiks} className="flex-1 py-3.5 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition text-sm">Batal</button>
-              {exportDariAntrean && (
+              {exportDariAntrean ? (
                 <button onClick={pakaiFormUntukAntrean} disabled={exs.masalah.length > 0} className="flex-[2] py-3.5 rounded-xl font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
                   <Check size={16}/> Pakai untuk Kirim
                 </button>
+              ) : (
+                <button onClick={bukaSalinSiks} disabled={exs.masalah.length > 0} className="flex-[2] py-3.5 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                  <Send size={16}/> Lanjut ke Input SIKS
+                </button>
               )}
-              <button onClick={doExportSiks} disabled={exs.masalah.length > 0} className="flex-[2] py-3.5 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 transition text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
-                <Download size={16}/> Unduh Berkas SIKS ({exportSiks.fotoKegiatan ? 3 : 2} file)
-              </button>
             </div>
+            <button onClick={doExportSiks} disabled={exs.masalah.length > 0} title="JSON untuk bot berisi NIK dan No. KK utuh. Jangan dikirim ke agen AI." className="mt-2 w-full py-2 text-xs font-bold text-gray-500 dark:text-gray-400 hover:underline inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
+              <Download size={13}/> Cara lama: unduh berkas untuk bot ({exportSiks.fotoKegiatan ? 3 : 2} file)
+            </button>
             {exs.masalah.length > 0 && (
-              <p className="text-xs font-bold text-red-600 dark:text-red-400 mt-2 text-center">✋ Perbaiki dulu hal di atas — tombol unduh terkunci agar berkas tidak ditolak SIKS-NG.</p>
+              <p className="text-xs font-bold text-red-600 dark:text-red-400 mt-2 text-center">✋ Perbaiki dulu hal di atas — tombol lanjut terkunci agar isian tidak ditolak SIKS-NG.</p>
             )}
           </div>
         </div>
@@ -1755,7 +1763,7 @@ export default function App() {
               historyFilterGroup={historyFilterGroup} historyFilterYear={historyFilterYear} setHistoryFilterYear={setHistoryFilterYear}
               historyFilterMonth={historyFilterMonth} setHistoryFilterMonth={setHistoryFilterMonth} textColor={textColor} cardColor={cardColor}
               handleEditHistory={handleEditHistory} handleDeleteHistory={handleDeleteHistory}
-              onExportSiks={openExportSiks} onImportSiksResult={handleImportSiksResult} loadPhoto={muatFoto}
+              onInputSiks={openExportSiks} onImportSiksResult={handleImportSiksResult} loadPhoto={muatFoto}
               onDeleteMany={handleDeleteManyHistory} onKirimSiks={setKirimSiksIds}
               isRekapOpen={isRekapOpen} setIsRekapOpen={setIsRekapOpen} rekapMonth={rekapMonth} rekapYear={rekapYear}
               setRekapYear={setRekapYear} setShowRekapMonthModal={setShowRekapMonthModal} handleBuildRekap={handleBuildRekap}
@@ -2030,6 +2038,7 @@ export default function App() {
                                               <div className="w-20 h-14 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 shrink-0"><img src={tempHistoryMeta.fotoKegiatan} alt="Preview foto dokumentasi" className="w-full h-full object-cover"/></div>
                                               <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition">Ganti<input type="file" accept="image/*" className="hidden" onChange={handleHistoryPhotoUpload} /></label>
                                               <button onClick={() => setTempHistoryMeta(prev => ({...prev, fotoKegiatan: null}))} aria-label="Hapus foto dokumentasi" title="Hapus Foto" className="p-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-400 hover:text-red-500 hover:border-red-200 transition"><X size={14}/></button>
+                                              <TandaGeotag foto={tempHistoryMeta.fotoKegiatan} />
                                           </div>
                                       ) : (
                                           <label className="w-full cursor-pointer flex items-center justify-center gap-2 border-2 border-dashed border-amber-300/70 dark:border-amber-700/60 rounded-xl hover:bg-amber-50/50 dark:hover:bg-amber-900/10 transition text-amber-600 dark:text-amber-400 py-3 bg-amber-50/30 dark:bg-transparent">

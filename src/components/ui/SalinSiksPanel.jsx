@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { X, ArrowLeft, Copy, Check, CheckCircle, Camera, FileText, AlertTriangle, ExternalLink, Bot, Download } from 'lucide-react';
 import { SIKS_MATERI } from '../../utils/constants';
 import { tanggalPanjangID } from '../../utils/siksGenerator';
+import TandaGeotag from './TandaGeotag';
+import { fotoPunyaGeotag } from '../../utils/geotagFoto';
 import { SIKS_URL, buatPerintahAgen, tanggalDMY, tebakPeriodeSalur } from '../../utils/paketAgenSiks';
 
 // Batas berkas di form SIKS-NG (info box wizard): dokumentasi & dokumen pendukung ≤500 KB.
@@ -57,7 +59,7 @@ function Baris({ no, kunci, label, cara, nilai, salinTeks, children, centang, ta
  * disalin sekali klik. Dipakai saat bot tidak bisa masuk (SIKS-NG memblokir
  * browser otomatis) — pendamping mengisi sendiri di Chrome biasa.
  */
-export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, onKembali, onTutup, onUnduhAgen, onUnduhFoto, onUnduhPdf, onTandaiSudah, onToast }) {
+export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, memuatFoto, onKembali, onTutup, onUnduhAgen, onUnduhFoto, onUnduhPdf, onTandaiSudah, onToast }) {
   const keg = ekspor.json.kegiatan;
   const peserta = ekspor.json.peserta;
   const [tersalin, setTersalin] = useState(null);
@@ -65,9 +67,11 @@ export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, on
   const [periode, setPeriode] = useState(() => keg.periodeSalur || tebakPeriodeSalur(keg.tanggal));
 
   const fotoKB = ukuranDataUrlKB(sesi.fotoKegiatan);
+  const geotag = useMemo(() => fotoPunyaGeotag(sesi.fotoKegiatan), [sesi.fotoKegiatan]);
   const perintahAgen = buatPerintahAgen(ekspor.json, {
     periodeSalur: periode.trim(),
     fotoName: sesi.fotoKegiatan ? namaBerkas.fotoName : '',
+    fotoBergeotag: geotag,
     pdfName: namaBerkas.pdfName,
   });
   const nomorMateri = SIKS_MATERI.indexOf(keg.materiSiks) + 1;
@@ -115,13 +119,13 @@ export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, on
         <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-3 border-b border-gray-100 dark:border-gray-700/60">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="font-bold text-lg dark:text-white leading-tight">Salin Manual ke SIKS-NG</h3>
+              <h3 className="font-bold text-lg dark:text-white leading-tight">Input SIKS-NG</h3>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Sesi: <b className="text-gray-700 dark:text-gray-200">{sesi.groupName}</b> · {sesi.date} · {peserta.length} peserta</p>
             </div>
             <button onClick={onTutup} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full shrink-0" aria-label="Tutup" title="Tutup"><X size={18} className="dark:text-white" /></button>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">
-            Login SIKS-NG di Chrome biasa → menu P2K2 → <b>TAMBAH KEGIATAN</b>. Isi berurutan dari atas; klik <b>Salin</b> lalu tempel (Ctrl+V). Klik nomor untuk menandai kolom yang sudah diisi.
+            Login SIKS-NG di Chrome biasa → menu P2K2 → <b>TAMBAH KEGIATAN</b>. Pakai agen AI, atau salin isiannya satu per satu di bawah.
             {' '}<a href={SIKS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-bold text-blue-600 dark:text-blue-400 hover:underline">Buka SIKS-NG <ExternalLink size={11} /></a>
           </p>
         </div>
@@ -137,17 +141,20 @@ export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, on
               className="mt-1 w-full p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
             <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Terisi otomatis dari tanggal kegiatan. Samakan dengan pilihan di SIKS-NG.</p>
             <div className="flex flex-wrap gap-2 mt-3">
-              <button type="button" onClick={() => onUnduhAgen(perintahAgen)} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold bg-blue-600 text-white hover:bg-blue-700 transition active:scale-95"><Download size={15} /> Unduh paket ({sesi.fotoKegiatan ? 3 : 2} berkas)</button>
+              <button type="button" disabled={memuatFoto} onClick={() => onUnduhAgen(perintahAgen)} className="disabled:opacity-50 inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold bg-blue-600 text-white hover:bg-blue-700 transition active:scale-95"><Download size={15} /> {memuatFoto ? 'Memuat foto…' : `Unduh paket (${sesi.fotoKegiatan ? 3 : 2} berkas)`}</button>
               <button type="button" onClick={() => salin('perintah-agen', perintahAgen)} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-100 dark:bg-gray-800 dark:text-blue-300 dark:border-blue-900/60 transition active:scale-95">
                 {tersalin === 'perintah-agen' ? <><Check size={15} /> Tersalin</> : <><Copy size={15} /> Salin perintah</>}
               </button>
             </div>
             <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">
+              {sesi.fotoKegiatan && !geotag && <b className="block mb-1 text-amber-700 dark:text-amber-400">Foto sesi ini tidak punya data lokasi. Siapkan foto asli dari HP untuk diunggah ke SIKS-NG.</b>}
               Berkas .txt memuat nama KPM, 12 digit awal NIK, dan status hadir, tanpa No. KK. Cukup kirim .txt itu ke agen; foto dan PDF Anda unggah sendiri ke SIKS-NG.
             </p>
           </section>
 
-          <h4 className="mt-4 mb-1 text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">Tab P2K2</h4>
+          <h4 className="mt-5 text-sm font-bold text-gray-800 dark:text-gray-100">Atau salin manual</h4>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Klik <b>Salin</b> lalu tempel (Ctrl+V). Klik nomor untuk menandai kolom yang sudah diisi.</p>
+          <h4 className="mt-3 mb-1 text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">Tab P2K2</h4>
           <Baris {...st} no={1} kunci="nama" label="Nama Kegiatan" cara={`${keg.nama.length}/100 karakter`} nilai={keg.nama} salinTeks={keg.nama} />
           <Baris {...st} no={2} kunci="materi" label="Materi" cara={`pilih opsi nomor ${nomorMateri}`} nilai={keg.materiSiks} />
           <Baris {...st} no={3} kunci="modul" label="Modul" cara="aktif setelah Materi dipilih — pilih satu-satunya opsi" nilai={keg.modulSiks} />
@@ -173,10 +180,11 @@ export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, on
             {sesi.fotoKegiatan ? (
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 <button type="button" onClick={() => { onUnduhFoto(); tandai('foto'); }} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700"><Camera size={13} /> Unduh foto (±{fotoKB} KB)</button>
+                <TandaGeotag foto={sesi.fotoKegiatan} />
                 {fotoKB > BATAS_BERKAS_KB && <span className="text-xs font-bold text-red-600 dark:text-red-400 inline-flex items-center gap-1"><AlertTriangle size={12} /> melebihi 500 KB — kecilkan dulu</span>}
               </div>
-            ) : <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">Sesi ini belum punya foto — unggah foto geotag asli dari HP.</div>}
-            <div className="text-[11px] text-gray-400 mt-1">Bila SIKS menolak karena geotag, unggah foto asli dari galeri HP (foto unduhan bisa kehilangan data lokasi).</div>
+            ) : memuatFoto ? <div className="text-xs text-gray-500 mt-1">Memuat foto…</div> : <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">Sesi ini belum punya foto — unggah foto geotag asli dari HP.</div>}
+            <div className="text-[11px] text-gray-400 mt-1">Bila SIKS menolak karena geotag, unggah foto asli dari galeri HP.</div>
           </Baris>
           <Baris {...st} no={15} kunci="pdf" label="Dokumen Pendukung" cara="PDF, maks 500 KB">
             <div className="text-xs text-gray-600 dark:text-gray-300 mt-1 leading-relaxed">Utamakan <b>scan daftar hadir bertanda tangan</b>. Bila tidak ada, pakai PDF pemantauan sesi ini.</div>

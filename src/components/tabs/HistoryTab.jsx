@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { FileText, ChevronDown, ChevronRight, Loader2, Eye, Download, Filter, History, Trash2, Archive, Calculator, CalendarDays, Camera, ImageOff, CheckCircle, Plus, Send, Upload, Search, X, Check, Thermometer, ArrowUpDown, CheckSquare, Square } from 'lucide-react';
+import { FileText, ChevronDown, Loader2, Eye, Download, Filter, History, Trash2, Archive, Calculator, CalendarDays, Camera, ImageOff, CheckCircle, Plus, Send, Upload, Search, X, Check, Thermometer, ArrowUpDown, CheckSquare, Square, Pencil } from 'lucide-react';
 import EmptyState from '../ui/EmptyState';
 import JembatanStatus from '../ui/JembatanStatus';
 import { useReveal } from '../../hooks/useReveal';
@@ -75,7 +75,7 @@ export default function HistoryTab({
   semesterGroup, generateSemesterPDF, filteredHistory, setShowHistoryGroupFilter,
   historyFilterGroup, historyFilterYear, setHistoryFilterYear,
   historyFilterMonth, setHistoryFilterMonth,
-  handleEditHistory, handleDeleteHistory, onExportSiks, onImportSiksResult,
+  handleEditHistory, handleDeleteHistory, onInputSiks, onImportSiksResult,
   rekapMonth, rekapYear, setRekapYear, setShowRekapMonthModal, handleBuildRekap,
   historyCoverage, handleInputKelompok, loadPhoto, onDeleteMany, onKirimSiks
 }) {
@@ -83,6 +83,8 @@ export default function HistoryTab({
   const importSiksRef = useRef(null);
   const loadMoreRef = useRef(null);
   const [showSudah, setShowSudah] = useState(false);
+  const [caraLama, setCaraLama] = useState(false);          // tombol bot/jembatan (cadangan)
+  const [saringSiks, setSaringSiks] = useState('semua');    // semua | belum | sudah
   const [historySearch, setHistorySearch] = useState('');
   const [historySort, setHistorySort] = useState('terbaru');
   // Mode "Pilih": banyak sesi sekaligus untuk dihapus (satu-satu = terlalu banyak konfirmasi).
@@ -98,12 +100,12 @@ export default function HistoryTab({
   const searchTerm = historySearch.trim().toLowerCase();
   // Kunci daftar: berubah saat filter/pencarian/urutan berubah → jumlah tampil otomatis
   // kembali ke PAGE_SIZE tanpa useEffect (menghindari setState-di-dalam-effect).
-  const listKey = `${historyFilterGroup}|${historyFilterYear}|${historyFilterMonth}|${searchTerm}|${historySort}`;
+  const listKey = `${historyFilterGroup}|${historyFilterYear}|${historyFilterMonth}|${searchTerm}|${historySort}|${saringSiks}`;
   const [pageState, setPageState] = useState({ key: '', n: PAGE_SIZE });
   const shownCount = pageState.key === listKey ? pageState.n : PAGE_SIZE;
   const muatLagi = useCallback(() => setPageState(prev => ({ key: listKey, n: (prev.key === listKey ? prev.n : PAGE_SIZE) + PAGE_SIZE })), [listKey]);
 
-  const searchedHistory = useMemo(() => {
+  const hasilCari = useMemo(() => {
     if (!Array.isArray(filteredHistory)) return [];
     if (!searchTerm) return filteredHistory;
     return filteredHistory.filter(h => {
@@ -114,6 +116,10 @@ export default function HistoryTab({
       return Array.isArray(h.details) && h.details.some(d => String(d?.name || '').toLowerCase().includes(searchTerm));
     });
   }, [filteredHistory, searchTerm]);
+
+  // Jumlah chip mengikuti bulan, kelompok, dan pencarian yang sedang aktif.
+  const jumlahSudahSiks = hasilCari.filter(h => h?.siks === 'sudah').length;
+  const searchedHistory = useMemo(() => (saringSiks === 'semua' ? hasilCari : hasilCari.filter(h => (h?.siks === 'sudah') === (saringSiks === 'sudah'))), [hasilCari, saringSiks]);
 
   const urutHistory = useMemo(() => {
     const arr = [...searchedHistory];
@@ -149,15 +155,21 @@ export default function HistoryTab({
             title="Riwayat"
             subtitle={`${searchedHistory.length} sesi · ${historyFilterGroup}`}
             actions={
-                <>
+                <button type="button" onClick={() => setCaraLama(v => !v)} aria-expanded={caraLama} title="Input SIKS lewat bot dan jembatan di laptop" className="h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[13px] font-bold inline-flex items-center gap-2 transition active:scale-95">
+                    Cara lama <ChevronDown size={16} className={`transition-transform ${caraLama ? 'rotate-180' : ''}`}/>
+                </button>
+            }
+        >
+            {caraLama && (
+            <div className="mt-4 p-3 rounded-xl bg-white/[0.06] flex flex-wrap items-center gap-2">
+                <p className="basis-full text-xs text-dongker-200">Input lewat bot. Saat ini bot ditolak SIKS-NG, jadi pakai tombol <b className="text-white">Input SIKS</b> di kartu sesi.</p>
                 <JembatanStatus varian="kepala" onBukaAntrean={onKirimSiks ? () => onKirimSiks([]) : undefined} />
                 <input ref={importSiksRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { if (e.target.files && e.target.files[0]) onImportSiksResult(e.target.files[0]); e.target.value = ""; }} />
                 <button onClick={() => importSiksRef.current && importSiksRef.current.click()} title="Tandai sesi yang sudah diinput bot SIKS-NG (pilih status-sudah-*.json dari p2k2-siks-bot)" aria-label="Impor hasil bot SIKS-NG" className="h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[13px] font-bold inline-flex items-center gap-2 transition active:scale-95">
-                    <Upload size={16}/> <span className="hidden sm:inline">Impor hasil bot</span><span className="sm:hidden">Bot</span>
+                    <Upload size={16}/> Impor hasil bot
                 </button>
-                </>
-            }
-        >
+            </div>
+            )}
             <div className="mt-4 flex items-center gap-2">
                 <button onClick={() => setHistoryFilterMonth('all')} aria-pressed={historyFilterMonth === 'all'} className={`h-10 px-4 rounded-full text-[13px] font-bold transition ${historyFilterMonth === 'all' ? 'bg-white text-dongker-600' : 'bg-white/[0.08] text-white hover:bg-white/15'}`}>Semua bulan</button>
                 <span className="flex-1" />
@@ -313,6 +325,13 @@ export default function HistoryTab({
             )}
         </section>
 
+        {/* --- STATUS SIKS: sisa sesi yang belum diinput --- */}
+        <div className="grid grid-cols-3 p-1 rounded-xl bg-gray-200/70 dark:bg-gray-800" role="group" aria-label="Saring status SIKS">
+            {[['semua', 'Semua', hasilCari.length], ['belum', 'Belum SIKS', hasilCari.length - jumlahSudahSiks], ['sudah', 'Sudah SIKS', jumlahSudahSiks]].map(([k, l, n]) => (
+                <button key={k} type="button" aria-pressed={saringSiks === k} onClick={() => { setSaringSiks(k); setTerpilih(new Set()); }} className={`h-10 px-1 rounded-[10px] text-[13px] font-bold transition ${saringSiks === k ? 'bg-white text-dongker-600 shadow-sm dark:bg-gray-950 dark:text-dongker-200' : 'text-gray-600 dark:text-gray-300'}`}>{l} <span className="tabular-nums">({n})</span></button>
+            ))}
+        </div>
+
         {/* --- SARING SESI: cari, kelompok, urutan, mode pilih --- */}
         <div className="sticky top-0 z-30 -mx-4 px-4 md:-mx-8 md:px-8 py-2 bg-gray-50 dark:bg-gray-950 flex flex-col gap-2">
             {/* Pencarian: kelompok, materi, atau nama KPM yang ikut di sesi */}
@@ -357,6 +376,12 @@ export default function HistoryTab({
                 description={"Tidak ada sesi pertemuan pada filter ini.\nCoba ganti tahun/bulan/kelompok, atau simpan sesi\ndari tab Input (tombol Simpan sesi)."}
                 icons={[Filter, History, Archive]}
             />
+        ) : searchedHistory.length === 0 && hasilCari.length > 0 ? (
+            <EmptyState
+                title={saringSiks === 'belum' ? 'Semua Sudah Masuk SIKS' : 'Belum Ada yang Masuk SIKS'}
+                description={saringSiks === 'belum' ? 'Tidak ada sesi yang belum diinput pada filter ini.' : 'Tandai sesi lewat tombol Input SIKS setelah tersimpan di SIKS-NG.'}
+                icons={[CheckCircle, Filter, History]}
+            />
         ) : searchedHistory.length === 0 ? (
             <EmptyState
                 title="Tidak Ada Hasil"
@@ -375,7 +400,7 @@ export default function HistoryTab({
                 const tgl = tanggalLokal(h.date);
                 const lebar = (n) => `${att.total ? (n / att.total) * 100 : 0}%`;
                 return (
-                <article key={h.id} role={pilihMode ? 'checkbox' : 'button'} aria-checked={pilihMode ? dipilih : undefined} tabIndex={0} onClick={() => (pilihMode ? togglePilih(h.id) : handleEditHistory(h))} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pilihMode) togglePilih(h.id); else handleEditHistory(h); } }} className={`group p-4 rounded-[14px] bg-white dark:bg-gray-900 border transition-colors flex flex-col gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-dongker-500 ${dipilih ? 'border-dongker-600 ring-1 ring-dongker-600 dark:border-dongker-300 dark:ring-dongker-300' : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'}`}>
+                <article key={h.id} role={pilihMode ? 'checkbox' : 'button'} aria-checked={pilihMode ? dipilih : undefined} tabIndex={0} onClick={() => (pilihMode ? togglePilih(h.id) : handleEditHistory(h))} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pilihMode) togglePilih(h.id); else handleEditHistory(h); } }} className={`group p-4 rounded-[14px] bg-white dark:bg-gray-900 border transition-colors flex flex-col gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-dongker-500 ${dipilih ? 'border-dongker-600 ring-1 ring-dongker-600 dark:border-dongker-300 dark:ring-dongker-300' : 'border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'}`}>
                     <div className="flex items-start gap-3">
                         {tgl
                             ? <DateBlock day={String(tgl.getDate()).padStart(2, '0')} label={HARI[tgl.getDay()]} />
@@ -391,7 +416,7 @@ export default function HistoryTab({
                             </span>
                         ) : (
                         <div className="flex items-center shrink-0 -mt-1 -mr-1.5">
-                            <button onClick={(e) => { e.stopPropagation(); onExportSiks(h); }} className="w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-dongker-600 hover:bg-dongker-50 dark:hover:bg-dongker-900 dark:hover:text-dongker-200 transition" title="Export SIKS-NG (file JSON untuk bot p2k2-siks)" aria-label="Export SIKS-NG"><Send size={17} /></button>
+                            <button onClick={(e) => { e.stopPropagation(); handleEditHistory(h); }} className="w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-dongker-600 hover:bg-dongker-50 dark:hover:bg-dongker-900 dark:hover:text-dongker-200 transition" title="Edit sesi" aria-label="Edit sesi"><Pencil size={17} /></button>
                             <button onClick={(e) => { e.stopPropagation(); handleDeleteHistory(h.id); }} className="w-10 h-10 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-alfa-600 hover:bg-alfa-50 dark:hover:bg-alfa-950 dark:hover:text-alfa-400 transition" title="Hapus Riwayat" aria-label="Hapus Riwayat"><Trash2 size={17} /></button>
                         </div>
                         )}
@@ -435,7 +460,9 @@ export default function HistoryTab({
                         {pilihMode ? (
                             <span className={`text-[13px] font-bold ${dipilih ? 'text-dongker-600 dark:text-dongker-300' : 'text-gray-500 dark:text-gray-400'}`}>{dipilih ? 'Dipilih' : 'Ketuk untuk memilih'}</span>
                         ) : (
-                            <span className="text-[13px] font-semibold text-gray-500 dark:text-gray-400 group-hover:text-dongker-600 dark:group-hover:text-dongker-300 transition-colors flex items-center gap-0.5">Edit sesi <ChevronRight size={15}/></span>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); onInputSiks(h); }} className={`shrink-0 h-10 px-3 rounded-[10px] text-[13px] font-bold inline-flex items-center gap-1.5 transition active:scale-95 ${h.siks === 'sudah' ? 'border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800' : 'bg-dongker-600 text-white hover:bg-dongker-700 dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200'}`}>
+                                {h.siks === 'sudah' ? 'Lihat isian' : <><Send size={15}/> Input SIKS</>}
+                            </button>
                         )}
                     </div>
                 </article>
@@ -463,7 +490,7 @@ export default function HistoryTab({
                 <span className="flex-1 min-w-0 text-sm font-bold text-gray-800 dark:text-gray-100 tabular-nums">{terpilih.size} sesi dipilih</span>
                 <button type="button" onClick={() => setTerpilih(new Set(urutHistory.map(h => String(h.id))))} className="shrink-0 h-11 px-3 rounded-[10px] text-[13px] font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition">Pilih semua ({urutHistory.length})</button>
                 {/* Kirim ke SIKS-NG lewat Jembatan SIKS - hanya di laptop (jembatan ada di sana) */}
-                {onKirimSiks && <button type="button" disabled={terpilih.size === 0} onClick={() => onKirimSiks([...terpilih])} title="Kirim sesi terpilih ke bot SIKS-NG lewat Jembatan SIKS" className="hidden sm:inline-flex shrink-0 h-11 items-center gap-1.5 px-4 rounded-[10px] text-[13px] font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none"><Send size={15}/> Kirim ke SIKS</button>}
+                {caraLama && onKirimSiks && <button type="button" disabled={terpilih.size === 0} onClick={() => onKirimSiks([...terpilih])} title="Kirim sesi terpilih ke bot SIKS-NG lewat Jembatan SIKS" className="hidden sm:inline-flex shrink-0 h-11 items-center gap-1.5 px-4 rounded-[10px] text-[13px] font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none"><Send size={15}/> Kirim ke SIKS</button>}
                 <button type="button" disabled={terpilih.size === 0} onClick={() => { onDeleteMany([...terpilih]); setTerpilih(new Set()); setPilihMode(false); }} className="shrink-0 h-11 inline-flex items-center gap-1.5 px-4 rounded-[10px] text-[13px] font-bold text-white bg-alfa-600 hover:bg-alfa-700 active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none"><Trash2 size={15}/> Hapus</button>
             </div>
         )}
