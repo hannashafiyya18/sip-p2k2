@@ -1,10 +1,11 @@
-const CACHE_NAME = 'sip-p2k2-cache-v3';
+const CACHE_NAME = 'sip-p2k2-cache-v4';
 const urlsToCache = [
   '/',
   '/index.html',
   '/manifest.json',
   '/icon-192.png',
-  '/icon-512.png'
+  '/icon-512.png',
+  '/icon-maskable-512.png'
 ];
 
 // Install Service Worker
