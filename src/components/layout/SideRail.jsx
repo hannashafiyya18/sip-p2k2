@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, NotebookPen, CalendarDays, GraduationCap, Upload, Wrench, Settings, UserX, Layers } from 'lucide-react';
+import { Users, NotebookPen, CalendarDays, GraduationCap, Upload, Wrench, Settings, UserX, Layers, DatabaseBackup } from 'lucide-react';
 import AppLogo from '../ui/AppLogo';
 import ViewMenu from './ViewMenu';
 
@@ -16,7 +16,7 @@ export default function SideRail({
   onOpenImport, setShowReportConfig, setIsConfigOpen,
   showViewMenu, setShowViewMenu, viewSettings, setViewSettings,
   isInstallable, handleInstallClick,
-  user, handleLogin, handleLogout, cloudOffline,
+  user, handleLogin, handleLogout, cloudOffline, perluCadangan,
 }) {
   const tool = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-sm font-semibold text-dongker-200 hover:bg-white/10 hover:text-white transition';
   return (
@@ -57,6 +57,11 @@ export default function SideRail({
         <button onClick={() => { setShowReportConfig(true); setIsConfigOpen(true); setActiveTab('input'); }} className={tool}>
           <Wrench size={17} /> Konfigurasi laporan
         </button>
+        <button onClick={() => setActiveTab('data')} aria-current={activeTab === 'data' ? 'page' : undefined}
+          className={`${tool} ${activeTab === 'data' ? 'bg-white/15 text-white' : ''}`}>
+          <DatabaseBackup size={17} /> <span className="flex-1 text-left">Data &amp; cadangan</span>
+          {perluCadangan && <span title="Cadangan sudah lama atau belum ada" className="w-2 h-2 rounded-full bg-sakit-300"><span className="sr-only">Perlu dicadangkan</span></span>}
+        </button>
       </div>
 
       <div className="relative">
@@ -83,7 +88,7 @@ export default function SideRail({
             viewSettings={viewSettings} setViewSettings={setViewSettings}
             isInstallable={isInstallable} handleInstallClick={handleInstallClick} onOpenImport={onOpenImport}
             setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen} setActiveTab={setActiveTab}
-            user={user} handleLogout={handleLogout}
+            user={user} handleLogout={handleLogout} perluCadangan={perluCadangan}
           />
         )}
       </div>

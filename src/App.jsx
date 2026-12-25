@@ -30,6 +30,7 @@ import LoginScreen from './components/layout/LoginScreen';
 import KirimSiksPanel from './components/ui/KirimSiksPanel';
 import ImportWizard from './components/ui/ImportWizard';
 import KelolaKelompokTab from './components/tabs/KelolaKelompokTab';
+import DataCadanganTab from './components/tabs/DataCadanganTab';
 import SalinSiksPanel from './components/ui/SalinSiksPanel';
 import { useSinkronSudahSiks } from './hooks/useSinkronSudahSiks';
 
@@ -37,6 +38,7 @@ import { matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, mat
 import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, unduhDataUrl, bacaIdsSukses, namaKegiatanSIKS, buildUraianSIKS, padatkanUraianSiks, PEMATERI_JABATAN_DEFAULT, INSTANSI_DEFAULT, INSTANSI_CEPAT } from './utils/siksGenerator';
 import { unduhTeks } from './utils/paketAgenSiks';
 import { kompresFotoKegiatan } from './utils/geotagFoto';
+import { jalankanPemulihan, periksaBerkasCadangan, bacaCadanganTerakhir, catatCadanganTerakhir, umurCadangan, BATAS_HARI_CADANGAN } from './utils/cadangan';
 import EditRiwayatDialog from './components/ui/EditRiwayatDialog';
 import KpmFormDialog from './components/ui/KpmFormDialog';
 
@@ -75,7 +77,6 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState("");
   const [showReportConfig, setShowReportConfig] = useState(false);
   const [isConfigOpen, setIsConfigOpen] = useState(true); 
-  const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
   const [showGroupFilter, setShowGroupFilter] = useState(false);
   const [groupSearchTerm, setGroupSearchTerm] = useState(""); 
@@ -116,6 +117,9 @@ export default function App() {
   const [historyGroupSearchTerm, setHistoryGroupSearchTerm] = useState("");
 
   const [dedupReview, setDedupReview] = useState(null);
+  // Halaman "Data & cadangan": aksi seluruh-data yang sedang berjalan (null | 'cadangan' | 'pulihkan' | 'hapus')
+  const [sibukData, setSibukData] = useState(null);
+  const [cadanganBaru, setCadanganBaru] = useState(null); // { uid, iso } cadangan yang diunduh selama aplikasi terbuka
   const [importWizardOpen, setImportWizardOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstallable, setIsInstallable] = useState(false);
@@ -522,7 +526,7 @@ export default function App() {
       showToast(`${toRemove.length} data ganda dihapus — tersisa ${data.length - toRemove.length} KPM`);
     } catch (e) {
       console.error("Hapus data ganda gagal", e);
-      showAlert("Error", "Sebagian penghapusan gagal tersimpan ke database. Periksa koneksi lalu jalankan Bersihkan Data Ganda sekali lagi.");
+      showAlert("Error", "Sebagian penghapusan gagal tersimpan ke database. Periksa koneksi lalu jalankan Periksa data ganda sekali lagi.");
     }
   };
 
@@ -591,24 +595,44 @@ export default function App() {
   // jadi nilai yang sudah dibetulkan pendamping tidak tertimpa.
   const stempelHadirMassal = (item) => ({ ...item, status: ATTENDANCE_HADIR, presence: true, understanding: massUnderstanding(item, true) });
   const handleMarkAllPresent = () => {
+    const sasaran = filteredData.filter(perluStempelHadir);
     if (filteredData.length === 0) return;
-    showConfirm("Konfirmasi Hadir Semua", "Hadirkan semua KPM di list ini?", async () => {
-        const updatedData = data.map(item => { const isInFiltered = filteredData.some(f => f.id === item.id); if (isInFiltered && perluStempelHadir(item)) { return stempelHadirMassal(item); } return item; });
-        setData(updatedData);
-        closeModal();
+    if (sasaran.length === 0) { showToast("Semua KPM di daftar ini sudah Hadir"); return; }
+    const lingkup = selectedGroup === "Semua Kelompok" ? "SEMUA kelompok" : `kelompok ${selectedGroup}`;
+    const tertimpa = sasaran.filter(k => [ATTENDANCE_SAKIT, ATTENDANCE_ALFA].includes(workingStatus(k))).length;
+    const pesan = `${sasaran.length} KPM${searchTerm ? ` hasil pencarian "${searchTerm}"` : ''} di ${lingkup} akan ditandai Hadir.${tertimpa ? ` Termasuk ${tertimpa} yang sudah ditandai Sakit/Alfa.` : ''}`;
+    showConfirm("Tandai Hadir Semua?", pesan, async () => {
+        const sesudah = sasaran.map(k => sanitizeForFirestore(stempelHadirMassal(k)));
+        applyKpmLocal(sesudah);
         try {
-            if (user && db) {
-                const batch = writeBatch(db);
-                filteredData.forEach(item => { if (perluStempelHadir(item)) { const newItem = stempelHadirMassal(item); const ref = doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(item.id)); batch.set(ref, sanitizeForFirestore(newItem)); } });
-                await batch.commit();
-            }
-            showToast("Semua KPM ditandai Hadir");
+            if (user && db) await writeKpmBatch(sesudah);
+            showToast(`${sesudah.length} KPM ditandai Hadir`, 'success', { label: 'Batalkan', onClick: () => batalkanHadirSemua(sasaran, sesudah) });
         } catch (e) {
-            console.error("Hadir semua gagal", e);
-            setData(data); // batalkan aksi massal — layar jujur terhadap isi cloud
+            console.error("Hadir semua gagal", e?.code || e?.message);
+            applyKpmLocal(sasaran); // batalkan aksi massal — layar jujur terhadap isi cloud
             showToast("Gagal tersimpan ke cloud — periksa koneksi. Perubahan dibatalkan.", 'warning');
         }
     }, 'primary');
+  };
+  // Hanya kolom kehadiran yang dikembalikan, dan hanya pada KPM yang belum diubah lagi
+  // setelah aksi massal — koreksi yang sempat dibuat pendamping tidak boleh tertimpa.
+  const batalkanHadirSemua = async (sebelum, sesudah) => {
+    const kini = new Map(dataRef.current.map(k => [k.id, k]));
+    const cap = new Map(sesudah.map(k => [k.id, k]));
+    const kembali = sebelum.flatMap(lama => {
+        const k = kini.get(lama.id); const s = cap.get(lama.id);
+        if (!k || workingStatus(k) !== ATTENDANCE_HADIR || k.understanding !== s.understanding) return [];
+        return [sanitizeForFirestore({ ...k, status: lama.status, presence: lama.presence, understanding: lama.understanding })];
+    });
+    if (kembali.length === 0) { showToast("Tidak ada yang perlu dibatalkan"); return; }
+    try {
+        if (user && db) await writeKpmBatch(kembali);
+        applyKpmLocal(kembali);
+        showToast(`Hadir semua dibatalkan untuk ${kembali.length} KPM`);
+    } catch (e) {
+        console.error("Batal hadir semua gagal", e?.code || e?.message);
+        showAlert("Gagal Membatalkan", "Tanda Hadir belum dikembalikan. Periksa koneksi, lalu ubah secara manual.");
+    }
   };
 
   // Kelompok diisi dari yang sedang dibuka; di "Semua Kelompok" dibiarkan kosong supaya dipilih sendiri.
@@ -628,24 +652,35 @@ export default function App() {
       showToast("Gagal menghapus — periksa koneksi.", 'warning');
     }
   });
+  // Aksi seluruh-data hanya boleh jalan saat cloud tersambung: saat offline daftar di layar bisa
+  // usang, dan kiriman Firestore menggantung tanpa kabar gagal.
+  const cloudSiap = () => {
+    if (!(user && db)) return true;
+    if (cloudLoaded && !cloudOffline && navigator.onLine) return true;
+    showAlert("Tidak Ada Koneksi", "Aksi ini mengubah seluruh data, jadi harus tersambung ke internet. Coba lagi setelah koneksi pulih.");
+    return false;
+  };
+  // Dipanggil dari halaman Data & cadangan setelah pendamping mengetik kata konfirmasi.
   const handleDeleteAllData = async () => {
-    showConfirm("Hapus SEMUA Data KPM?", "Tindakan ini akan menghapus SELURUH data KPM Anda secara permanen. Data tidak bisa dikembalikan.", async () => {
-        closeModal();
-        try {
-            if (user && db) {
-                const chunkSize = 400; 
-                for (let i = 0; i < data.length; i += chunkSize) {
-                    const chunk = data.slice(i, i + chunkSize); const batch = writeBatch(db);
-                    chunk.forEach(item => { const ref = doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(item.id)); batch.delete(ref); });
-                    await batch.commit();
-                }
-            }
-            setData([]); showToast("Semua data KPM berhasil dihapus");
-        } catch (e) {
-            console.error("Hapus semua data gagal", e);
-            showToast("Gagal menghapus — periksa koneksi. Data tidak diubah.", 'warning');
-        }
-    });
+    if (sibukData || !cloudSiap()) return;
+    const ids = dataRef.current.map(k => k.id);
+    if (ids.length === 0) return;
+    setSibukData('hapus');
+    try {
+        await unduhCadangan('sebelum-hapus');
+    } catch (e) {
+        console.error("Cadangan sebelum hapus gagal", e?.code || e?.message);
+        showAlert("Penghapusan Dibatalkan", "Cadangan otomatis gagal dibuat, jadi tidak ada data yang dihapus. Coba lagi.");
+        setSibukData(null); return;
+    }
+    try {
+        if (user && db) await writeKpmBatch([], ids);
+        applyKpmLocal([], ids);
+        showToast(`${ids.length} data KPM dihapus. Periksa berkas cadangannya di folder Unduhan.`);
+    } catch (e) {
+        console.error("Hapus semua data gagal", e?.code || e?.message);
+        showAlert("Penghapusan Belum Tuntas", "Koneksi terputus, sebagian KPM mungkin sudah terhapus. Ulangi untuk menuntaskan, atau pulihkan dari cadangan yang baru saja diunduh.");
+    } finally { setSibukData(null); }
   };
 
   const handleDeleteHistory = async (id) => { showConfirm("Hapus Riwayat", "Data ini akan dihapus permanen. Lanjutkan?", async () => {
@@ -1090,73 +1125,99 @@ export default function App() {
   };
 
   // --- BACKUP & RESTORE ---
-  const handleBackupData = async () => {
-    if (data.length === 0 && history.length === 0) { showAlert("Data Kosong", "Belum ada data KPM atau riwayat untuk dibackup."); return; }
+  // `sebab` diisi untuk cadangan otomatis (sebelum hapus/pulihkan) dan ikut di nama berkas.
+  // Mengembalikan jumlah foto sesi yang gagal dimuat; melempar error bila berkas gagal dibuat.
+  const unduhCadangan = async (sebab = '') => {
     // Cadangan harus UTUH: foto sesi gaya baru tinggal di koleksi terpisah, jadi diambil dulu
     // supaya file cadangan tetap memuat semua foto (hanya jalan saat tombolnya ditekan).
     let riwayatLengkap = history;
+    let fotoGagal = 0;
     const perluFoto = (user && db) ? history.filter(h => h.hasFoto && !h.fotoKegiatan) : [];
     if (perluFoto.length) {
       showToast(`Menyiapkan cadangan: memuat ${perluFoto.length} foto sesi…`);
       const fotoMap = await muatBanyakFotoSesi({ db, appId, uid: user.uid, items: perluFoto });
+      fotoGagal = perluFoto.filter(h => !fotoMap[String(h.id)]).length;
       riwayatLengkap = history.map(h => (h.hasFoto && !h.fotoKegiatan && fotoMap[String(h.id)]) ? { ...h, fotoKegiatan: fotoMap[String(h.id)] } : h);
     }
-    const backup = { app: 'SIP-P2K2', version: 1, exportedAt: new Date().toISOString(), data, history: riwayatLengkap, groupConfigs };
+    const kini = new Date().toISOString();
+    const backup = { app: 'SIP-P2K2', version: 1, exportedAt: kini, data: dataRef.current, history: riwayatLengkap, groupConfigs };
     const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = `Backup_SIP-P2K2_${new Date().toISOString().split('T')[0]}.json`;
+    a.href = url; a.download = `Backup_SIP-P2K2_${kini.split('T')[0]}${sebab ? `_${sebab}` : ''}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
-    showToast("File backup berhasil diunduh");
+    catatCadanganTerakhir(user?.uid, kini);
+    setCadanganBaru({ uid: user?.uid || null, iso: kini });
+    return fotoGagal;
+  };
+
+  const handleBackupData = async () => {
+    if (sibukData) return;
+    if (data.length === 0 && history.length === 0) { showAlert("Data Kosong", "Belum ada data KPM atau riwayat untuk dicadangkan."); return; }
+    setSibukData('cadangan');
+    try {
+      const fotoGagal = await unduhCadangan();
+      if (fotoGagal) showToast(`Cadangan diunduh, tetapi ${fotoGagal} foto sesi gagal dimuat. Coba lagi saat koneksi stabil.`, 'warning');
+      else showToast("Berkas cadangan diunduh");
+    } catch (e) {
+      console.error("Cadangan gagal", e?.code || e?.message);
+      showAlert("Cadangan Gagal", "Berkas cadangan tidak berhasil dibuat. Coba lagi.");
+    } finally { setSibukData(null); }
   };
 
   const restoreBackup = async (backup) => {
+    setSibukData('pulihkan');
     try {
-        const newData = (backup.data || []).map(item => sanitizeForFirestore(item));
+        if (dataRef.current.length > 0 || history.length > 0) await unduhCadangan('sebelum-pulihkan');
+    } catch (e) {
+        console.error("Cadangan sebelum pulihkan gagal", e?.code || e?.message);
+        showAlert("Pemulihan Dibatalkan", "Cadangan otomatis gagal dibuat, jadi data Anda tidak diubah. Coba lagi.");
+        setSibukData(null); return;
+    }
+    try {
+        const newData = backup.data.map(item => sanitizeForFirestore(item));
         const newHistory = (backup.history || []).map(item => sanitizeForFirestore(item));
         const newConfigs = backup.groupConfigs || {};
         if (user && db) {
-            const chunkSize = 400;
-            for (let i = 0; i < data.length; i += chunkSize) {
-                const chunk = data.slice(i, i + chunkSize); const batch = writeBatch(db);
-                chunk.forEach(item => batch.delete(doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(item.id))));
-                await batch.commit();
-            }
-            for (let i = 0; i < history.length; i += chunkSize) {
-                const chunk = history.slice(i, i + chunkSize); const batch = writeBatch(db);
-                chunk.forEach(item => batch.delete(doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(item.id))));
-                await batch.commit();
-            }
-            for (let i = 0; i < newData.length; i += chunkSize) {
-                const chunk = newData.slice(i, i + chunkSize); const batch = writeBatch(db);
-                chunk.forEach(item => batch.set(doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(item.id)), item));
-                await batch.commit();
-            }
-            for (let i = 0; i < newHistory.length; i += chunkSize) {
-                const chunk = newHistory.slice(i, i + chunkSize); const batch = writeBatch(db);
-                chunk.forEach(item => batch.set(doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(item.id)), item));
-                await batch.commit();
-            }
+            await jalankanPemulihan({
+                lama: { kpm_data: dataRef.current, history },
+                baru: { kpm_data: newData, history: newHistory },
+                kirim: async (ops) => {
+                    const batch = writeBatch(db);
+                    ops.forEach(({ koleksi, id, item }) => {
+                        const ref = doc(db, `artifacts/${appId}/users/${user.uid}/${koleksi}`, id);
+                        if (item) batch.set(ref, item); else batch.delete(ref);
+                    });
+                    await batch.commit();
+                },
+            });
         }
         setData(newData); setHistory(newHistory); setGroupConfigs(newConfigs);
         safeSetItem(STORAGE_KEY_CONFIG, JSON.stringify(newConfigs));
-        showToast("Backup berhasil dipulihkan");
-    } catch (e) { console.error("Restore failed", e); showAlert("Error", "Gagal memulihkan backup ke database."); }
+        showToast(`Data dipulihkan: ${newData.length} KPM dan ${newHistory.length} riwayat`);
+    } catch (e) {
+        console.error("Pemulihan gagal", e?.code || e?.message);
+        showAlert("Pemulihan Belum Tuntas", "Koneksi terputus sebelum selesai. Ulangi dengan berkas yang sama untuk menuntaskan. Data Anda sebelum pemulihan juga sudah diunduh sebagai cadangan otomatis.");
+    } finally { setSibukData(null); }
   };
 
   const handleRestoreFile = (event) => {
     const file = event.target.files[0]; if (!file) return;
+    event.target.value = "";
+    if (sibukData || !cloudSiap()) return;
     const reader = new FileReader();
+    reader.onerror = () => showAlert("Berkas Tidak Terbaca", "Berkas cadangan gagal dibuka. Coba pilih lagi.");
     reader.onload = (e) => {
-        try {
-            const backup = JSON.parse(e.target.result);
-            if (!backup || backup.app !== 'SIP-P2K2' || !Array.isArray(backup.data)) { showAlert("File Tidak Valid", "File ini bukan file backup SIP-P2K2."); return; }
-            showConfirm("Pulihkan Backup?", `Backup berisi ${backup.data.length} data KPM dan ${(backup.history || []).length} riwayat (dibuat ${backup.exportedAt ? new Date(backup.exportedAt).toLocaleString('id-ID') : '-'}). SEMUA data saat ini akan DIGANTI dengan isi backup. Lanjutkan?`, () => restoreBackup(backup));
-        } catch { showAlert("Error", "Gagal membaca file backup."); }
+        let backup;
+        try { backup = JSON.parse(e.target.result); } catch { showAlert("Berkas Tidak Valid", "Berkas ini rusak atau bukan cadangan SIP-P2K2."); return; }
+        const masalah = periksaBerkasCadangan(backup);
+        if (masalah) { showAlert("Berkas Tidak Valid", masalah); return; }
+        const dibuat = backup.exportedAt ? ` (dibuat ${new Date(backup.exportedAt).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })})` : '';
+        const adaIsi = data.length > 0 || history.length > 0;
+        showConfirm("Pulihkan dari Cadangan?", `Isi berkas${dibuat}: ${backup.data.length} KPM dan ${(backup.history || []).length} riwayat. ${adaIsi ? `Seluruh data saat ini (${data.length} KPM dan ${history.length} riwayat) akan DIGANTI. Cadangannya diunduh otomatis lebih dulu.` : ''}`, () => restoreBackup(backup));
     };
     reader.readAsText(file);
-    event.target.value = "";
   };
 
   const performArchive = async (list, groupName, cfg) => {
@@ -1291,9 +1352,9 @@ export default function App() {
             a.href = url; a.download = `Backup_Darurat_DataTamu_${new Date().toISOString().split('T')[0]}.json`;
             document.body.appendChild(a); a.click(); a.remove();
             URL.revokeObjectURL(url);
-            showAlert("Migrasi Terputus", "Login berhasil, tapi pemindahan data Tamu terputus di tengah jalan. File cadangan darurat sudah diunduh otomatis — pulihkan lewat menu Tools > Restore Backup.");
+            showAlert("Migrasi Terputus", "Login berhasil, tapi pemindahan data Tamu terputus di tengah jalan. File cadangan darurat sudah diunduh otomatis — pulihkan lewat halaman Data & cadangan.");
         } catch {
-            showAlert("Migrasi Terputus", "Login berhasil, tapi pemindahan data Tamu terputus. Jangan hapus data di perangkat ini, lalu coba ulangi dari menu Tools > Backup & Restore.");
+            showAlert("Migrasi Terputus", "Login berhasil, tapi pemindahan data Tamu terputus. Jangan hapus data di perangkat ini, lalu unduh cadangannya dari halaman Data & cadangan.");
         }
     }
   };
@@ -1602,6 +1663,11 @@ export default function App() {
     );
   }
 
+  const uidCadangan = user?.uid || null;
+  const cadanganTerakhir = cadanganBaru && cadanganBaru.uid === uidCadangan ? cadanganBaru.iso : bacaCadanganTerakhir(uidCadangan);
+  const umurCad = umurCadangan(cadanganTerakhir);
+  const perluCadangan = (data.length > 0 || history.length > 0) && (umurCad === null || umurCad >= BATAS_HARI_CADANGAN);
+
   return (
     <div className={`min-h-screen font-sans ${themeClass} ${bgColor} text-sm transition-colors duration-300 pb-24 md:pb-6 md:pl-[248px]`}>
 
@@ -1611,7 +1677,7 @@ export default function App() {
         onOpenImport={() => setImportWizardOpen(true)} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
         showViewMenu={showViewMenu} setShowViewMenu={setShowViewMenu} viewSettings={viewSettings} setViewSettings={setViewSettings}
         isInstallable={isInstallable} handleInstallClick={handleInstallClick}
-        user={user} handleLogin={handleLogin} handleLogout={handleLogout} cloudOffline={cloudOffline}
+        user={user} handleLogin={handleLogin} handleLogout={handleLogout} cloudOffline={cloudOffline} perluCadangan={perluCadangan}
       />
 
       <Header 
@@ -1619,7 +1685,7 @@ export default function App() {
         handleInstallClick={handleInstallClick} onOpenImport={() => setImportWizardOpen(true)}
         showViewMenu={showViewMenu} setShowViewMenu={setShowViewMenu} viewSettings={viewSettings}
         setViewSettings={setViewSettings} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
-        user={user} handleLogin={handleLogin} handleLogout={handleLogout}
+        user={user} handleLogin={handleLogin} handleLogout={handleLogout} perluCadangan={perluCadangan}
       />
 
       {cloudOffline && (
@@ -1636,9 +1702,8 @@ export default function App() {
            <InputTab
               scrollContainerRef={scrollContainerRef} handleScroll={handleScroll} cardColor={cardColor} subText={subText} stats={stats}
               currentSlide={currentSlide} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setShowGroupFilter={setShowGroupFilter}
-              selectedGroup={selectedGroup} textColor={textColor} showToolsMenu={showToolsMenu} setShowToolsMenu={setShowToolsMenu}
+              selectedGroup={selectedGroup} textColor={textColor}
               handleAddKPM={handleAddKPM} handleMarkAllPresent={handleMarkAllPresent} handleArchiveSession={handleArchiveSession}
-              handleDeleteAllData={handleDeleteAllData} handleBackupData={handleBackupData} handleRestoreFile={handleRestoreFile}
               showReportConfig={showReportConfig} isConfigOpen={isConfigOpen}
               setIsConfigOpen={setIsConfigOpen} currentConfig={currentConfig} handleConfigChange={handleConfigChange} handlePendampingChange={handlePendampingChange}
               selectedModule={selectedModule} setSelectedModule={setSelectedModule} isCompressing={isCompressing}
@@ -1649,7 +1714,7 @@ export default function App() {
               openNoteModal={openNoteModal} openEditModal={openEditModal} handleProposeGraduation={handleProposeGraduation}
               handleDeleteKPM={handleDeleteKPM} visibleCount={visibleCount} filteredData={filteredData} mobileLoadMoreRef={mobileLoadMoreRef}
               handleScanAbsen={handleScanAbsen} isScanningAbsen={isScanningAbsen} autoAssess={autoAssess} setAutoAssess={setAutoAssess}
-              handleFindDuplicates={handleFindDuplicates} setShowReportConfig={setShowReportConfig}
+              setShowReportConfig={setShowReportConfig}
            />
         )}
 
@@ -1674,6 +1739,14 @@ export default function App() {
               data={data} history={history}
               onRename={handleRenameGroup} onMove={handleMoveKpm}
               onOpenImport={() => setImportWizardOpen(true)} onAddKpm={handleAddKPM}
+            />
+        )}
+
+        {activeTab === 'data' && (
+            <DataCadanganTab
+              jumlahKpm={data.length} jumlahRiwayat={history.length} cadanganTerakhir={cadanganTerakhir} sibuk={sibukData}
+              onCadangkan={handleBackupData} onPilihBerkas={handleRestoreFile}
+              onPeriksaGanda={handleFindDuplicates} onHapusSemua={handleDeleteAllData}
             />
         )}
 
@@ -1724,6 +1797,17 @@ export default function App() {
                   <button onClick={() => setPdfPreviewUrl(null)} className="px-4 py-2 bg-red-100 text-red-600 hover:bg-red-200 font-bold rounded-lg transition flex items-center gap-2 text-sm"><X size={16}/> Tutup</button>
               </div>
               <div className="flex-1 w-full h-full p-2 sm:p-6"><iframe src={pdfPreviewUrl} className="w-full h-full rounded-xl shadow-2xl bg-white border-0"></iframe></div>
+          </div>
+      )}
+
+      {/* Layar dikunci selama seluruh data diganti/dihapus: perubahan di tengah jalan bisa tertimpa. */}
+      {(sibukData === 'pulihkan' || sibukData === 'hapus') && (
+          <div role="alert" className="fixed inset-0 z-[95] bg-black/60 flex items-center justify-center p-6 animate-in fade-in duration-200">
+              <div className="bg-white dark:bg-gray-800 w-full max-w-xs rounded-3xl p-8 shadow-2xl text-center">
+                  <Loader2 className="animate-spin text-dongker-600 dark:text-dongker-300 mx-auto mb-4" size={36} />
+                  <p className="font-bold text-gray-900 dark:text-white">{sibukData === 'pulihkan' ? 'Memulihkan data…' : 'Menghapus data KPM…'}</p>
+                  <p className="text-[13px] text-gray-600 dark:text-gray-300 mt-1">Jangan tutup aplikasi sampai selesai.</p>
+              </div>
           </div>
       )}
 

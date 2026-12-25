@@ -12,7 +12,7 @@ export default function Header({
   showViewMenu, setShowViewMenu,
   viewSettings, setViewSettings,
   setShowReportConfig, setIsConfigOpen,
-  user, handleLogin, handleLogout
+  user, handleLogin, handleLogout, perluCadangan
 }) {
   return (
     <header className="md:hidden bg-dongker-600 dark:bg-dongker-800 text-white px-4 pt-3 pb-1">
@@ -43,7 +43,7 @@ export default function Header({
               viewSettings={viewSettings} setViewSettings={setViewSettings}
               isInstallable={isInstallable} handleInstallClick={handleInstallClick} onOpenImport={onOpenImport}
               setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen} setActiveTab={setActiveTab}
-              user={user} handleLogout={handleLogout}
+              user={user} handleLogout={handleLogout} perluCadangan={perluCadangan}
             />
           )}
         </div>

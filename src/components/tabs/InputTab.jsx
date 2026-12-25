@@ -1,10 +1,10 @@
 import React from 'react';
 import {
   Search,
-  ChevronDown, Grid, Plus, CheckSquare, Archive, Trash2, Settings,
+  ChevronDown, Plus, Archive, Settings,
   Camera, Upload, Loader2, Eye, Download, X, Check, Thermometer,
   Users,
-  Calendar, Clock, MapPin, BookOpen, User, Image as ImageIcon, ScanLine, Sparkles, CopyX, Pencil, CheckCheck, CircleDashed
+  Calendar, Clock, MapPin, BookOpen, User, Image as ImageIcon, Sparkles, Pencil, CheckCheck, CircleDashed
 } from 'lucide-react';
 import { PKH_MODULES } from '../../utils/constants';
 import { formatRupiah, workingStatus } from '../../utils/helpers';
@@ -14,13 +14,14 @@ import TandaGeotag from '../ui/TandaGeotag';
 import EmptyState from '../ui/EmptyState';
 import CountUp from '../ui/CountUp';
 import KpmCard from '../ui/KpmCard';
+import ScanAbsenButton from '../ui/ScanAbsenButton';
 import { useReveal } from '../../hooks/useReveal';
 
 export default function InputTab({
   cardColor, subText, stats,
   searchTerm, setSearchTerm, setShowGroupFilter, selectedGroup, textColor,
-  showToolsMenu, setShowToolsMenu, handleAddKPM, handleMarkAllPresent,
-  handleArchiveSession, handleDeleteAllData, handleBackupData, handleRestoreFile,
+  handleAddKPM, handleMarkAllPresent,
+  handleArchiveSession,
   showReportConfig, isConfigOpen,
   setIsConfigOpen, currentConfig, handleConfigChange, handlePendampingChange, selectedModule,
   setSelectedModule, isCompressing, handlePhotoUpload, handleLogoKiriUpload,
@@ -29,10 +30,11 @@ export default function InputTab({
   textSizeBase, textSizeSub, renderComponentBadges, handleUnderstandingChange,
   openNoteModal, openEditModal, handleProposeGraduation, handleDeleteKPM,
   visibleCount, filteredData, mobileLoadMoreRef,
-  handleScanAbsen, isScanningAbsen, autoAssess, setAutoAssess, handleFindDuplicates, setShowReportConfig
+  handleScanAbsen, isScanningAbsen, autoAssess, setAutoAssess, setShowReportConfig
 }) {
   const listRef = useReveal({ deps: [selectedGroup], stagger: 0.04, y: 14, max: 12 });
   const [identityOpen, setIdentityOpen] = React.useState(false);
+  const [menuScan, setMenuScan] = React.useState(false);
   // Panel kehadiran (Hadir/Sakit/Alfa) kartu KPM: hanya SATU kartu terbuka pada
   // satu waktu, supaya daftar tetap rapi walau KPM-nya banyak.
   const [attendMenuId, setAttendMenuId] = React.useState(null);
@@ -131,12 +133,12 @@ export default function InputTab({
         </section>
       )}
 
-      <div className={`flex flex-col gap-2 sticky top-0 -mx-4 px-4 md:-mx-8 md:px-8 py-2 bg-gray-50 dark:bg-gray-950 ${showToolsMenu ? 'z-[70]' : 'z-30'}`}>
+      <div className={`flex flex-col gap-2 sticky top-0 -mx-4 px-4 md:-mx-8 md:px-8 py-2 bg-gray-50 dark:bg-gray-950 ${menuScan ? 'z-[70]' : 'z-30'}`}>
        <div className="flex gap-2">
          <div className="flex-1 min-w-0 flex flex-col gap-2">
             <div className={`flex items-center h-12 px-3.5 sm:px-4 rounded-xl transition-all focus-within:ring-2 focus-within:ring-dongker-500/25 ${cardColor}`}>
-                <Search className="text-gray-400 mr-3 shrink-0" size={18} />
-                <input type="search" inputMode="search" aria-label="Cari nama KPM atau NIK" placeholder="Cari nama/NIK" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="bg-transparent border-none outline-none w-full text-sm font-medium dark:text-white placeholder-gray-400" />
+                <Search className="text-gray-400 mr-2 sm:mr-3 shrink-0" size={18} />
+                <input type="search" inputMode="search" aria-label="Cari nama KPM atau NIK" placeholder="Nama/NIK" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="bg-transparent border-none outline-none w-full text-sm font-medium dark:text-white placeholder-gray-400" />
                 {searchTerm ? (
                     <>
                         <span className={`shrink-0 text-xs font-bold px-2 py-0.5 rounded-full tabular-nums ${subText}`}>{filteredData.length} hasil</span>
@@ -152,53 +154,8 @@ export default function InputTab({
          </div>
 
          <div className="flex gap-2 shrink-0">
+             <ScanAbsenButton onScan={handleScanAbsen} sibuk={isScanningAbsen} terbuka={menuScan} setTerbuka={setMenuScan} />
              <button onClick={() => handleAddKPM()} aria-label="Tambah KPM" className="h-12 px-3.5 sm:px-4 rounded-xl bg-dongker-600 hover:bg-dongker-700 text-white dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 font-bold text-sm flex items-center gap-1.5 whitespace-nowrap transition active:scale-95"><Plus size={18} /><span><span className="hidden sm:inline">Tambah </span>KPM</span></button>
-             <div className="relative">
-                 <button onClick={() => setShowToolsMenu(!showToolsMenu)} aria-label="Alat sesi & data" aria-expanded={showToolsMenu} className={`w-12 h-12 flex items-center justify-center rounded-xl transition active:scale-95 ${showToolsMenu ? 'bg-dongker-600 text-white' : 'bg-dongker-50 text-dongker-600 hover:bg-dongker-100 dark:bg-dongker-900 dark:text-dongker-200'}`}>{showToolsMenu ? <X size={20} /> : <Grid size={20} />}</button>
-                  {showToolsMenu && (
-                      <>
-                          <div className="fixed inset-0 z-[1] bg-black/30 backdrop-blur-[2px] animate-in fade-in duration-200" onClick={() => setShowToolsMenu(false)}></div>
-                          <div className="fixed left-3 right-3 bottom-6 sm:bottom-auto sm:left-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-72 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 z-[2] p-2 animate-in fade-in slide-in-from-bottom-6 sm:slide-in-from-bottom-0 sm:slide-in-from-top-2 duration-200 origin-top-right max-h-[70vh] overflow-y-auto custom-scrollbar pb-safe">
-                              <p className="px-3 pt-2 pb-1.5 text-xs font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Sesi Pertemuan</p>
-                              <button onClick={() => { handleMarkAllPresent(); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/60 active:scale-[0.98] transition text-left">
-                                  <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400"><CheckSquare size={18} /></div>
-                                  <div className="min-w-0"><p className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight">Hadir Semua</p><p className="text-xs text-gray-400 dark:text-gray-500">Tandai semua KPM hadir</p></div>
-                              </button>
-                              <div className="w-full flex items-center gap-1">
-                                  <label className={`flex-1 flex items-center gap-3 px-3 py-2.5 rounded-xl transition text-left min-w-0 ${isScanningAbsen ? 'opacity-50 pointer-events-none' : 'hover:bg-gray-50 dark:hover:bg-gray-700/60 active:scale-[0.98] cursor-pointer'}`}>
-                                      <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-violet-50 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400">{isScanningAbsen ? <Loader2 size={18} className="animate-spin"/> : <ScanLine size={18} />}</div>
-                                      <div className="min-w-0"><p className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight">Scan Absen (Foto)</p><p className="text-xs text-gray-400 dark:text-gray-500">Galeri — foto lembar TTD, bisa 2 halaman</p></div>
-                                      <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { setShowToolsMenu(false); handleScanAbsen(e); }} />
-                                  </label>
-                                  <label className={`shrink-0 w-10 h-10 mr-2 rounded-xl flex items-center justify-center transition ${isScanningAbsen ? 'opacity-50 pointer-events-none bg-gray-100 dark:bg-gray-700' : 'bg-violet-50 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-900/50 active:scale-95 cursor-pointer'}`} title="Ambil langsung dari kamera">
-                                      <Camera size={17} />
-                                      <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { setShowToolsMenu(false); handleScanAbsen(e); }} />
-                                  </label>
-                              </div>
-                              <p className="px-3 pt-3 pb-1.5 text-xs font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-700 mt-2">Data</p>
-                              <button onClick={() => { handleBackupData(); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/60 active:scale-[0.98] transition text-left">
-                                  <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400"><Download size={18} /></div>
-                                  <div className="min-w-0"><p className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight">Backup Data</p><p className="text-xs text-gray-400 dark:text-gray-500">Unduh cadangan (JSON)</p></div>
-                              </button>
-                              <label className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/60 active:scale-[0.98] transition text-left cursor-pointer">
-                                  <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-teal-50 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400"><Upload size={18} /></div>
-                                  <div className="min-w-0"><p className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight">Pulihkan Data</p><p className="text-xs text-gray-400 dark:text-gray-500">Impor file backup</p></div>
-                                  <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => { handleRestoreFile(e); setShowToolsMenu(false); }} />
-                              </label>
-                              <button onClick={() => { handleFindDuplicates(); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/60 active:scale-[0.98] transition text-left">
-                                  <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400"><CopyX size={18} /></div>
-                                  <div className="min-w-0"><p className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight">Bersihkan Data Ganda</p><p className="text-xs text-gray-400 dark:text-gray-500">Cari KPM dobel lalu periksa</p></div>
-                              </button>
-                              <div className="border-t border-gray-100 dark:border-gray-700 mt-2 pt-2">
-                                  <button onClick={() => { handleDeleteAllData(); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 active:scale-[0.98] transition text-left">
-                                      <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400"><Trash2 size={18} /></div>
-                                      <div className="min-w-0"><p className="text-sm font-bold text-red-600 dark:text-red-400 leading-tight">Hapus Semua Data</p><p className="text-xs text-red-400/70 dark:text-red-500/60">Tidak bisa dibatalkan</p></div>
-                                  </button>
-                              </div>
-                          </div>
-                      </>
-                  )}
-             </div>
          </div>
        </div>
        {stats.total > 0 && (
