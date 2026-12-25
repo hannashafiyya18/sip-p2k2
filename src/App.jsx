@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   CheckCircle, Loader2, Eye, X, FileText, Plus, RefreshCw,
-  History, CheckCheck, Save, Search, Check, Minus, AlertTriangle,
+  History, CheckCheck, Save, Search, Check, AlertTriangle,
   Camera, Image as ImageIcon, HelpCircle, ScanLine, Copy, Download, FileSpreadsheet,
   ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX, Send
 } from 'lucide-react';
@@ -12,7 +12,7 @@ import { signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from
 import { collection, query, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from "firebase/firestore";
 
 // --- IMPORT CONSTANTS, HELPERS, & PDF ---
-import { AID_VALUES, COMPONENT_LABELS, PKH_MODULES, INITIAL_DATA, UNDERSTANDING_LEVELS, DEFAULT_CONFIG, STORAGE_KEY_DATA, STORAGE_KEY_CONFIG, STORAGE_KEY_HISTORY, STORAGE_KEY_VIEW_SETTINGS, STORAGE_KEY_AUTO_ASSESS, STORAGE_KEY_LOGO_KIRI, STORAGE_KEY_LOGO_KANAN, ATTENDANCE_HADIR, ATTENDANCE_SAKIT, ATTENDANCE_ALFA, ATTENDANCE_STATUSES, ATTENDANCE_LABELS, SIKS_MATERI } from './utils/constants';
+import { AID_VALUES, PKH_MODULES, INITIAL_DATA, UNDERSTANDING_LEVELS, DEFAULT_CONFIG, STORAGE_KEY_DATA, STORAGE_KEY_CONFIG, STORAGE_KEY_HISTORY, STORAGE_KEY_VIEW_SETTINGS, STORAGE_KEY_AUTO_ASSESS, STORAGE_KEY_LOGO_KIRI, STORAGE_KEY_LOGO_KANAN, ATTENDANCE_HADIR, ATTENDANCE_SAKIT, ATTENDANCE_ALFA, ATTENDANCE_STATUSES, ATTENDANCE_LABELS, SIKS_MATERI } from './utils/constants';
 import { calculateTotalAid, sanitizeForFirestore, compressImage, safeSetItem, stripHeavyHistoryFields, deriveUnderstanding, findDuplicateKpm, workingStatus, archivedStatus, withAttendance, countAttendance, isAttendanceStatus } from './utils/helpers';
 import { exportGraduationLetter, exportSemesterPDF, exportLaporanBulananPDF, exportAbsensiPDF, exportPemantauanSesiPDF } from './utils/pdfGenerator';
 import { muatFotoSesi, muatBanyakFotoSesi, ingatFotoSesi, lupakanFotoSesi } from './utils/historyMedia';
@@ -38,6 +38,7 @@ import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, undu
 import { unduhTeks } from './utils/paketAgenSiks';
 import { kompresFotoKegiatan } from './utils/geotagFoto';
 import TandaGeotag from './components/ui/TandaGeotag';
+import KpmFormDialog from './components/ui/KpmFormDialog';
 
 // --- KOMPONEN BANTUAN UI ---
 const renderComponentBadges = (comps, isCompact) => {
@@ -82,7 +83,6 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState("");
   const [visibleCount, setVisibleCount] = useState(50); 
   const [isCompressing, setIsCompressing] = useState(false);
-  const [isScanning, setIsScanning] = useState(false);
   const [isScanningAbsen, setIsScanningAbsen] = useState(false);
   const [scanReview, setScanReview] = useState(null); // { groupName, rows, unmatchedNames } hasil scan lembar absen, menunggu konfirmasi
   const [autoAssess, setAutoAssess] = useState(() => { try { return localStorage.getItem(STORAGE_KEY_AUTO_ASSESS) !== 'false'; } catch { return true; } });
@@ -127,7 +127,6 @@ export default function App() {
 
   // REFS
   const mobileLoadMoreRef = useRef(null);
-  const ktpInputRef = useRef(null);
   const scrollContainerRef = useRef(null); 
   const prevSelectedGroupRef = useRef(selectedGroup);
   const quotaWarnedRef = useRef(false);
@@ -411,58 +410,26 @@ export default function App() {
   const massUnderstanding = (item, presence) => item.understandingManual === true ? item.understanding : (autoAssess ? deriveUnderstanding(item, presence) : (presence ? "Baik" : "-"));
   const saveNote = () => { const item = data.find(i => i.id === noteModal.kpmId); if (item) { updateKpmItem({ ...item, note: noteModal.text, noteUpdatedAt: Date.now() }); showToast("Catatan disimpan"); } closeNoteModal(); };
   const deleteNote = (item) => updateKpmItem({ ...item, note: "", noteUpdatedAt: null });
-  // Simpan hasil modal Tambah/Edit KPM. NIK yang sudah dipakai KPM lain ditahan dulu dengan
-  // konfirmasi — data ganda dicegah di hulu, bukan dibersihkan belakangan lewat alat manual.
-  const commitKpmSave = async () => {
-    const ok = await updateKpmItem({ ...editModal.data, name: editModal.data.name.trim(), group: (editModal.data.group || "").trim() || "Umum" });
+  // Formulir Tambah/Ubah KPM sudah selesai menyimpan (pemeriksaan isian ada di KpmFormDialog).
+  const selesaiFormKpm = (nama, jumlah) => {
+    const baru = editModal.isNew;
     closeEditModal();
-    if (ok !== false) showToast(editModal.isNew ? "KPM baru berhasil ditambahkan" : "Data berhasil diperbarui");
+    showToast(!baru ? `Data ${nama} diperbarui` : jumlah > 1 ? `${jumlah} KPM baru ditambahkan` : `${nama} ditambahkan`);
   };
-  const saveEditedKPM = () => {
-    if (!editModal.data.name || !editModal.data.name.trim()) { showAlert("Nama Kosong", "Nama lengkap KPM wajib diisi."); return; }
-    const nik = String(editModal.data.nik || '').replace(/\D/g, '');
-    const dupe = nik.length === 16 ? data.find(k => k.id !== editModal.data.id && String(k.nik || '').replace(/\D/g, '') === nik) : null;
-    if (dupe) {
-      showConfirm("NIK Sudah Terdaftar", `NIK ${nik} sudah dipakai oleh "${dupe.name}". Tetap simpan?`, commitKpmSave, 'primary');
-      return;
-    }
-    commitKpmSave();
-  };
-  const handleEditChange = (field, value) => setEditModal(prev => ({ ...prev, data: { ...prev.data, [field]: value } }));
 
-  // Scan KTP/KK -> OCR -> isi field form yang masih kosong
-  const handleScanKtp = async (e) => {
-    const file = e.target.files[0];
-    if (ktpInputRef.current) ktpInputRef.current.value = "";
-    if (!file) return;
-    setIsScanning(true);
+  // Baca foto KTP/KK dengan AI. Mengembalikan isian yang terbaca, atau null bila gagal.
+  const handleScanKtp = async (file) => {
     try {
-      const dataUrl = await compressImage(file);
-      const ocr = await extractKtpData(dataUrl);
+      const ocr = await extractKtpData(await compressImage(file));
       if (!ocr || (!ocr.name && !ocr.nik && !ocr.noKK)) {
         showAlert("Tidak Terbaca", "Data pada foto tidak terbaca jelas. Coba foto ulang dengan pencahayaan lebih baik dan dokumen tegak/tidak buram.");
-        return;
+        return null;
       }
-      // Hanya isi field yang masih kosong agar tidak menimpa input manual pengguna
-      setEditModal(prev => {
-        if (!prev.data) return prev;
-        const d = { ...prev.data };
-        const fill = (key, val) => { if (val && (!d[key] || String(d[key]).trim() === "")) d[key] = String(val).trim(); };
-        fill('name', ocr.name);
-        fill('nik', ocr.nik);
-        fill('noKK', ocr.noKK);
-        fill('address', ocr.address);
-        fill('desa', ocr.desa);
-        fill('kecamatan', ocr.kecamatan);
-        fill('kabupaten', ocr.kabupaten);
-        fill('provinsi', ocr.provinsi);
-        return { ...prev, data: d };
-      });
       showToast(`Data ${ocr.docType === 'KK' ? 'Kartu Keluarga' : 'KTP'} terbaca — mohon periksa kembali`);
+      return ocr;
     } catch (err) {
       showAlert("Scan Gagal", err.message || "Gagal memproses foto dokumen. Periksa koneksi internet Anda.");
-    } finally {
-      setIsScanning(false);
+      return null;
     }
   };
   // Scan lembar DAFTAR HADIR (1-2 foto) -> AI baca kolom TTD -> modal review (tidak langsung commit)
@@ -619,7 +586,7 @@ export default function App() {
     }
   };
 
-  const handleComponentChange = (key, delta) => { setEditModal(prev => { const comps = prev.data.components || {}; const currentVal = comps[key] || 0; const newVal = Math.max(0, currentVal + delta); return { ...prev, data: { ...prev.data, components: { ...comps, [key]: newVal } } }; }); };
+
 
   // Titik awal entri absensi: tandai satu kelompok hadir semua, lalu pendamping tinggal
   // mengubah yang sakit/alfa. Ikut menstempel status HADIR — termasuk pada KPM yang
@@ -649,8 +616,9 @@ export default function App() {
     }, 'primary');
   };
 
-  const handleAddKPM = () => {
-    const newId = Date.now(); const groupToAdd = selectedGroup === "Semua Kelompok" ? (dynamicGroups[1] || "Umum") : selectedGroup;
+  // Kelompok diisi dari yang sedang dibuka; di "Semua Kelompok" dibiarkan kosong supaya dipilih sendiri.
+  const handleAddKPM = (kelompok) => {
+    const newId = Date.now(); const groupToAdd = typeof kelompok === 'string' ? kelompok : (selectedGroup === "Semua Kelompok" ? "" : selectedGroup);
     const newItem = { id: newId, name: "", nik: "", noKK: "", bpnt: false, group: groupToAdd, address: "", components: {}, presence: false, status: null, understanding: "-", note: "", graduationStatus: null, desa: "", kecamatan: "", kabupaten: "", provinsi: "" };
     setEditModal({ isOpen: true, data: newItem, isNew: true });
   };
@@ -1748,7 +1716,7 @@ export default function App() {
             <KelolaKelompokTab
               data={data} history={history}
               onRename={handleRenameGroup} onMove={handleMoveKpm}
-              onOpenImport={() => setImportWizardOpen(true)}
+              onOpenImport={() => setImportWizardOpen(true)} onAddKpm={handleAddKPM}
             />
         )}
 
@@ -2324,59 +2292,8 @@ export default function App() {
       )}
 
       {editModal.isOpen && editModal.data && (
-          <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-              <div className="bg-white dark:bg-gray-800 w-full sm:max-w-lg h-[90vh] sm:h-auto sm:max-h-[90vh] rounded-t-3xl sm:rounded-3xl p-6 overflow-y-auto animate-in slide-in-from-bottom-10 shadow-2xl">
-                  <div className="flex justify-between items-center mb-6"><h3 className="font-bold text-xl dark:text-white">{editModal.isNew ? 'Tambah KPM Baru' : 'Edit Data KPM'}</h3><button onClick={closeEditModal} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full"><X size={20}/></button></div>
-
-                  {/* SCAN KTP/KK (OCR AI) */}
-                  <div className="mb-4">
-                      <input ref={ktpInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScanKtp} />
-                      <button
-                          onClick={() => ktpInputRef.current?.click()}
-                          disabled={isScanning}
-                          className={`w-full flex items-center justify-center gap-2 p-3 rounded-xl font-bold text-sm transition border ${isScanning ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-400 border-blue-100 dark:border-blue-900/40 cursor-wait' : 'bg-dongker-600 text-white border-transparent hover:bg-dongker-700 active:scale-[0.98]'}`}
-                      >
-                          {isScanning ? <><Loader2 size={16} className="animate-spin"/> Membaca dokumen…</> : <><ScanLine size={16}/> Scan KTP / Kartu Keluarga</>}
-                      </button>
-                      <p className="text-xs text-gray-400 dark:text-gray-500 text-center mt-1.5">AI mengisi nama, NIK, No. KK & alamat otomatis. Periksa kembali sebelum menyimpan.</p>
-                  </div>
-
-                  <div className="space-y-4">
-                       <div><label className="text-xs font-bold text-gray-400 block mb-1">Nama Lengkap <span className="text-red-500">*</span></label><input type="text" autoFocus={!!editModal.isNew} placeholder="Nama lengkap KPM..." value={editModal.data.name || ""} onChange={e=>handleEditChange('name',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-bold dark:text-white"/></div>
-                      <div className="grid grid-cols-2 gap-3">
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">Kelompok</label><input type="text" value={editModal.data.group || ""} onChange={e=>handleEditChange('group',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white" placeholder="Nama kelompok..."/></div>
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">Alamat</label><input type="text" value={editModal.data.address || ""} onChange={e=>handleEditChange('address',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white" placeholder="Alamat..."/></div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">No KK</label><input type="text" value={editModal.data.noKK || ""} onChange={e=>handleEditChange('noKK',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white"/></div>
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">NIK</label><input type="text" value={editModal.data.nik || ""} onChange={e=>handleEditChange('nik',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white"/></div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">Desa</label><input type="text" value={editModal.data.desa || ""} onChange={e=>handleEditChange('desa',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white"/></div>
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">Kecamatan</label><input type="text" value={editModal.data.kecamatan || ""} onChange={e=>handleEditChange('kecamatan',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white"/></div>
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">Kabupaten/Kota</label><input type="text" value={editModal.data.kabupaten || ""} onChange={e=>handleEditChange('kabupaten',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white" placeholder="Contoh: Bandung"/></div>
-                          <div><label className="text-xs font-bold text-gray-400 block mb-1">Provinsi</label><input type="text" value={editModal.data.provinsi || ""} onChange={e=>handleEditChange('provinsi',e.target.value)} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white" placeholder="Contoh: Jawa Barat"/></div>
-                      </div>
-                      <div><label className="text-xs font-bold text-gray-400 block mb-1">BPNT</label><select value={editModal.data.bpnt?"ya":"tidak"} onChange={e=>handleEditChange('bpnt',e.target.value==='ya')} className="w-full p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 dark:text-white"><option value="ya">Ya</option><option value="tidak">Tidak</option></select></div>
-                      <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-xl border border-gray-100 dark:border-gray-700">
-                          <p className="text-xs font-bold text-gray-400 mb-3 uppercase tracking-wider">Komponen Bantuan</p>
-                          <div className="space-y-2 max-h-48 overflow-y-auto pr-2">
-                             {Object.keys(COMPONENT_LABELS).map(key=>(
-                                 <div key={key} className="flex justify-between items-center">
-                                     <span className="text-sm font-medium dark:text-gray-300">{COMPONENT_LABELS[key]}</span>
-                                     <div className="flex items-center gap-3 bg-white dark:bg-gray-800 p-1 rounded-lg border border-gray-200 dark:border-gray-700">
-                                         <button onClick={()=>handleComponentChange(key,-1)} className="w-6 h-6 flex items-center justify-center dark:text-white"><Minus size={14}/></button>
-                                         <span className="text-sm font-bold w-4 text-center dark:text-white">{editModal.data.components[key]||0}</span>
-                                         <button onClick={()=>handleComponentChange(key,1)} className="w-6 h-6 flex items-center justify-center dark:text-white"><Plus size={14}/></button>
-                                     </div>
-                                 </div>
-                             ))}
-                          </div>
-                      </div>
-                  </div>
-                  <div className="flex gap-3 mt-6"><button onClick={saveEditedKPM} className="w-full py-4 bg-blue-600 text-white font-bold rounded-xl shadow-lg">Simpan Perubahan</button></div>
-              </div>
-          </div>
+        <KpmFormDialog item={editModal.data} isNew={!!editModal.isNew} data={data}
+          onSave={updateKpmItem} onScan={handleScanKtp} onClose={closeEditModal} onSelesai={selesaiFormKpm} />
       )}
 
       {noteModal.isOpen && (

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Sparkles, GitMerge, Pencil, TriangleAlert, ChevronRight, ArrowLeft, ArrowRightLeft, FileUp, History, CheckCheck, Check, Minus, MapPin, Layers, Loader2 } from 'lucide-react';
+import { Search, Sparkles, GitMerge, Pencil, Plus, TriangleAlert, ChevronRight, ArrowLeft, ArrowRightLeft, FileUp, History, CheckCheck, Check, Minus, MapPin, Layers, Loader2 } from 'lucide-react';
 import PageHead from '../ui/PageHead';
 import GroupActionDialog from '../ui/GroupActionDialog';
 import { findSimilarGroups, addressSuggestsGroup, maskNik } from '../../utils/importKpm';
@@ -13,7 +13,7 @@ const fmtDate = (d) => { try { return new Date(d).toLocaleDateString('id-ID', { 
  * dan pindahkan KPM yang salah kelompok (mis. salah pemetaan saat import).
  * HP: daftar -> detail. Laptop: daftar dan detail berdampingan.
  */
-export default function KelolaKelompokTab({ data, history, onRename, onMove, onOpenImport }) {
+export default function KelolaKelompokTab({ data, history, onRename, onMove, onOpenImport, onAddKpm }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const [picked, setPicked] = useState(() => new Set());
@@ -97,7 +97,10 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
         <PageHead
           title="Kelola Kelompok"
           subtitle={`${groups.length} kelompok · ${data.length} KPM — rapikan nama, gabungkan yang kembar, pindahkan KPM yang salah kelompok.`}
-          actions={<button onClick={onOpenImport} className="hidden xl:flex h-11 px-4 rounded-xl bg-white text-dongker-600 font-bold text-sm items-center gap-2"><FileUp size={17} /> Import ulang file koreksi</button>}
+          actions={<div className="hidden xl:flex gap-2">
+            <button onClick={onOpenImport} className="flex h-11 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm items-center gap-2 transition"><FileUp size={17} /> Import ulang file koreksi</button>
+            <button onClick={() => onAddKpm(current || '')} className="flex h-11 px-4 rounded-xl bg-white hover:bg-dongker-50 text-dongker-600 font-bold text-sm items-center gap-2 transition"><Plus size={17} /> Tambah KPM</button>
+          </div>}
         />
       </div>
 
@@ -119,6 +122,7 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
           <Layers size={28} className="text-gray-400" />
           <p className="text-sm font-bold text-gray-700 dark:text-gray-200">Belum ada data KPM.</p>
           <button onClick={onOpenImport} className="h-11 px-5 rounded-xl bg-dongker-600 text-white font-bold text-sm flex items-center gap-2"><FileUp size={16} /> Import CSV / Excel</button>
+          <button onClick={() => onAddKpm('')} className="h-11 px-5 rounded-xl text-dongker-600 dark:text-dongker-300 font-bold text-sm flex items-center gap-2 hover:bg-dongker-50 dark:hover:bg-dongker-900/50"><Plus size={16} /> Tambah satu per satu</button>
         </div>
       ) : (
         <div className="flex gap-4 xl:gap-[18px] items-start">
@@ -147,6 +151,7 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
               })}
               {shown.length === 0 && <p className="px-4 py-6 text-center text-xs font-semibold text-gray-500">Tidak ada kelompok yang cocok.</p>}
             </div>
+            <button onClick={() => onAddKpm('')} className="xl:hidden h-11 rounded-xl bg-dongker-600 text-white dark:bg-dongker-300 dark:text-dongker-950 font-bold text-sm flex items-center justify-center gap-2"><Plus size={16} /> Tambah KPM</button>
             <button onClick={onOpenImport} className="xl:hidden h-11 rounded-xl bg-dongker-50 dark:bg-dongker-900/50 text-dongker-600 dark:text-dongker-300 font-bold text-sm flex items-center justify-center gap-2"><FileUp size={16} /> Import ulang file koreksi</button>
           </div>
 
@@ -167,7 +172,10 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
                   </div>
                   {actionButtons()}
                 </div>
-                <div className="xl:hidden grid grid-cols-2 gap-2 mb-2.5">{actionButtons(true)}</div>
+                <div className="xl:hidden grid grid-cols-2 gap-2 mb-2.5">
+                  <button onClick={() => onAddKpm(current)} className="col-span-2 h-11 rounded-xl bg-dongker-600 text-white dark:bg-dongker-300 dark:text-dongker-950 font-bold text-sm flex items-center justify-center gap-2"><Plus size={16} /> Tambah KPM ke kelompok ini</button>
+                  {actionButtons(true)}
+                </div>
 
                 {hints.size > 0 && (
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl xl:rounded-none bg-sakit-50 dark:bg-sakit-900/20 px-3.5 xl:px-5 py-2.5 mb-2.5 xl:mb-0">
