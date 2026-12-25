@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   CheckCircle, Loader2, Eye, X, FileText, Plus, RefreshCw,
-  History, CheckCheck, Save, Search, Check, AlertTriangle,
-  Camera, Image as ImageIcon, HelpCircle, ScanLine, Copy, Download, FileSpreadsheet,
-  ChevronDown, ImageOff, LogIn, UserX, CloudUpload, CopyX, Send
+  History, CheckCheck, Search, Check, AlertTriangle,
+  Image as ImageIcon, HelpCircle, ScanLine, Copy, Download, FileSpreadsheet,
+  LogIn, UserX, CloudUpload, CopyX, Send
 } from 'lucide-react';
 
 // --- IMPORT FIREBASE ---
@@ -12,7 +12,7 @@ import { signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from
 import { collection, query, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from "firebase/firestore";
 
 // --- IMPORT CONSTANTS, HELPERS, & PDF ---
-import { AID_VALUES, PKH_MODULES, INITIAL_DATA, UNDERSTANDING_LEVELS, DEFAULT_CONFIG, STORAGE_KEY_DATA, STORAGE_KEY_CONFIG, STORAGE_KEY_HISTORY, STORAGE_KEY_VIEW_SETTINGS, STORAGE_KEY_AUTO_ASSESS, STORAGE_KEY_LOGO_KIRI, STORAGE_KEY_LOGO_KANAN, ATTENDANCE_HADIR, ATTENDANCE_SAKIT, ATTENDANCE_ALFA, ATTENDANCE_STATUSES, ATTENDANCE_LABELS, SIKS_MATERI } from './utils/constants';
+import { AID_VALUES, PKH_MODULES, INITIAL_DATA, DEFAULT_CONFIG, STORAGE_KEY_DATA, STORAGE_KEY_CONFIG, STORAGE_KEY_HISTORY, STORAGE_KEY_VIEW_SETTINGS, STORAGE_KEY_AUTO_ASSESS, STORAGE_KEY_LOGO_KIRI, STORAGE_KEY_LOGO_KANAN, ATTENDANCE_HADIR, ATTENDANCE_SAKIT, ATTENDANCE_ALFA, SIKS_MATERI } from './utils/constants';
 import { calculateTotalAid, sanitizeForFirestore, compressImage, safeSetItem, stripHeavyHistoryFields, deriveUnderstanding, findDuplicateKpm, workingStatus, archivedStatus, withAttendance, countAttendance, isAttendanceStatus } from './utils/helpers';
 import { exportGraduationLetter, exportSemesterPDF, exportLaporanBulananPDF, exportAbsensiPDF, exportPemantauanSesiPDF } from './utils/pdfGenerator';
 import { muatFotoSesi, muatBanyakFotoSesi, ingatFotoSesi, lupakanFotoSesi } from './utils/historyMedia';
@@ -37,7 +37,7 @@ import { matchGroup, matchKpmByName, extractKtpData, extractAttendanceSheet, mat
 import { defaultFormExport, buildExportKegiatan, namaFileExport, unduhJson, unduhDataUrl, bacaIdsSukses, namaKegiatanSIKS, buildUraianSIKS, padatkanUraianSiks, PEMATERI_JABATAN_DEFAULT, INSTANSI_DEFAULT, INSTANSI_CEPAT } from './utils/siksGenerator';
 import { unduhTeks } from './utils/paketAgenSiks';
 import { kompresFotoKegiatan } from './utils/geotagFoto';
-import TandaGeotag from './components/ui/TandaGeotag';
+import EditRiwayatDialog from './components/ui/EditRiwayatDialog';
 import KpmFormDialog from './components/ui/KpmFormDialog';
 
 // --- KOMPONEN BANTUAN UI ---
@@ -108,17 +108,12 @@ export default function App() {
   const [rekapYear, setRekapYear] = useState(new Date().getFullYear());
   const [showRekapMonthModal, setShowRekapMonthModal] = useState(false);
   const [rekapPreview, setRekapPreview] = useState(null); // hasil buildRekapKecamatan + koreksi manual pengguna
-  const [editingHistory, setEditingHistory] = useState(null);
-  const [tempHistoryDetails, setTempHistoryDetails] = useState([]);
+  const [editingHistory, setEditingHistory] = useState(null); // { sesi, details, meta }
   const [historyFilterYear, setHistoryFilterYear] = useState(new Date().getFullYear());
   const [historyFilterMonth, setHistoryFilterMonth] = useState('all'); 
   const [historyFilterGroup, setHistoryFilterGroup] = useState('Semua Kelompok');
   const [showHistoryGroupFilter, setShowHistoryGroupFilter] = useState(false);
   const [historyGroupSearchTerm, setHistoryGroupSearchTerm] = useState("");
-  
-  const [tempHistoryMeta, setTempHistoryMeta] = useState({ tempat: "", materi: "", pemateri: "", fotoKegiatan: null, tanggal: "" });
-  const [historyEditSearch, setHistoryEditSearch] = useState("");
-  const [historyMetaOpen, setHistoryMetaOpen] = useState(false); // accordion "Detail Sesi" di modal edit riwayat
 
   const [dedupReview, setDedupReview] = useState(null);
   const [importWizardOpen, setImportWizardOpen] = useState(false);
@@ -824,8 +819,8 @@ export default function App() {
       // (presence:false -> ALFA) dan ditandai `statusWarisan` supaya UI bisa bilang
       // "data lama". `status` sendiri sengaja dibiarkan kosong: tidak ditulis balik
       // kecuali pendamping benar-benar mengetuk salah satu segmen.
-      setTempHistoryDetails(detailsToEdit.map(d => ({ ...d, statusWarisan: !isAttendanceStatus(d.status) })));
-      setTempHistoryMeta({
+      const details = detailsToEdit.map(d => ({ ...d, statusWarisan: !isAttendanceStatus(d.status) }));
+      const meta = {
           tempat: historyItem.tempat || "",
           materi: historyItem.materi || "",
           pemateri: historyItem.pemateri || "",
@@ -835,65 +830,27 @@ export default function App() {
           // bisa disetel di Konfigurasi SEBELUM sesi disimpan, tak bisa diperbaiki lagi.
           jamMulai: historyItem.jamMulai || "",
           jamSelesai: historyItem.jamSelesai || ""
-      });
-      setHistoryEditSearch("");
-      setHistoryMetaOpen(false);
-      setEditingHistory(historyItem);
-      // Sesi baru menyimpan fotonya terpisah — ambil menyusul supaya modal tidak tertahan menunggu.
-      if (!historyItem.fotoKegiatan && historyItem.hasFoto) {
-          muatFotoSesi({ db, appId, uid: user?.uid, item: historyItem })
-              .then(foto => {
-                  if (foto) setTempHistoryMeta(prev => (prev.fotoKegiatan ? prev : { ...prev, fotoKegiatan: foto }));
-                  else showToast("Foto sesi ini tidak ditemukan di penyimpanan.", 'warning');
-              })
-              .catch(() => {});
-      }
+      };
+      setEditingHistory({ sesi: historyItem, details, meta });
   };
 
-  const handleTempHistoryChange = (index, field, value) => { const newDetails = [...tempHistoryDetails]; newDetails[index] = { ...newDetails[index], [field]: value }; if (field === 'presence') { if (value === true) newDetails[index].understanding = 'Baik'; else newDetails[index].understanding = '-'; } setTempHistoryDetails(newDetails); };
-  // Entri tri-state di modal edit riwayat. Berbeda dari tab Input, di sini tidak ada
-  // "belum ditandai" — sesinya sudah selesai, jadi setiap ketukan menetapkan status
-  // secara eksplisit sekaligus mencabut penanda "data lama".
-  const handleTempHistoryStatus = (index, status) => {
-    setTempHistoryDetails(prev => prev.map((d, i) => {
-      if (i !== index) return d;
-      const hadir = status === ATTENDANCE_HADIR;
-      // Nilai pemahaman yang sudah dibetulkan pendamping (mis. "Sangat Baik") dipertahankan.
-      const understanding = hadir ? (d.understanding && d.understanding !== '-' ? d.understanding : 'Baik') : '-';
-      return { ...d, status, presence: hadir, understanding, statusWarisan: false };
-    }));
-  };
-  const handleMarkAllTempPresent = (hadir) => { const newDetails = tempHistoryDetails.map(item => ({ ...item, presence: hadir, status: hadir ? ATTENDANCE_HADIR : ATTENDANCE_ALFA, statusWarisan: false, understanding: hadir ? 'Baik' : '-' })); setTempHistoryDetails(newDetails); };
-  const handleMarkAllTempBaik = () => { setTempHistoryDetails(prev => prev.map(item => item.presence ? { ...item, understanding: 'Baik' } : item)); };
-
-  const handleHistoryPhotoUpload = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      setIsCompressing(true);
-      try {
-          const { dataUrl, geotag } = await kompresFotoKegiatan(file);
-          setTempHistoryMeta(prev => ({ ...prev, fotoKegiatan: dataUrl }));
-          showToast(geotag ? "Foto dokumentasi diperbarui sementara, lokasi ikut tersimpan" : "Foto dimuat, tetapi tidak punya data lokasi. SIKS-NG meminta foto ber-geotag; pakai foto asli dari kamera.", geotag ? 'success' : 'warning');
-      } catch {
-          showAlert("Error", "Gagal memproses foto dokumentasi");
-      } finally {
-          setIsCompressing(false);
-      }
-  };
-
-  const saveHistoryEdit = async () => {
+  // `fotoBelumTermuat`: foto terpisah belum/gagal terunduh, jadi foto yang tersimpan tidak boleh disentuh.
+  const saveHistoryEdit = async ({ details, meta, fotoBelumTermuat }) => {
       if (!editingHistory) return;
-      const presentCount = tempHistoryDetails.filter(d => d.presence).length; const totalCount = tempHistoryDetails.length; const absentCount = totalCount - presentCount;
-      const { tanggal, ...restMeta } = tempHistoryMeta;
+      const { sesi } = editingHistory;
+      const presentCount = details.filter(d => d.presence).length; const totalCount = details.length; const absentCount = totalCount - presentCount;
+      const { tanggal, ...restMeta } = meta;
       // `statusWarisan` cuma penanda tampilan — jangan sampai ikut tersimpan.
       // eslint-disable-next-line no-unused-vars -- destrukturisasi hanya untuk membuang field transien
-      const detailsToSave = tempHistoryDetails.map(({ statusWarisan, ...d }) => d);
-      const updatedHistoryItem = { ...editingHistory, ...restMeta, date: tanggal || editingHistory.date, details: detailsToSave, stats: { total: totalCount, present: presentCount, absent: absentCount } };
-      setHistory(prev => prev.map(h => h.id === editingHistory.id ? updatedHistoryItem : h));
+      const detailsToSave = details.map(({ statusWarisan, ...d }) => d);
+      const updatedHistoryItem = { ...sesi, ...restMeta, date: tanggal || sesi.date, details: detailsToSave, stats: { total: totalCount, present: presentCount, absent: absentCount } };
+      setHistory(prev => prev.map(h => h.id === sesi.id ? updatedHistoryItem : h));
       if (user && db) {
           try {
-              const histRef = doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(editingHistory.id));
-              if (editingHistory.hasFoto) {
+              const histRef = doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(sesi.id));
+              if (sesi.hasFoto && fotoBelumTermuat) {
+                  await setDoc(histRef, sanitizeForFirestore({ ...updatedHistoryItem, fotoKegiatan: null, hasFoto: true }));
+              } else if (sesi.hasFoto) {
                   // Sesi gaya baru: foto tinggal di koleksi terpisah. Jangan pernah menaruh
                   // base64-nya kembali ke dokumen sesi (itu yang membuat daftar Riwayat berat).
                   const foto = updatedHistoryItem.fotoKegiatan || null;
@@ -911,7 +868,7 @@ export default function App() {
               showToast("Perubahan Riwayat Disimpan");
           } catch (e) { console.error("Update History Error", e); showAlert("Error", "Gagal menyimpan perubahan ke database."); }
       } else { showToast("Perubahan Riwayat Disimpan (Lokal)"); }
-      setEditingHistory(null); setTempHistoryDetails([]); setTempHistoryMeta({ tempat: "", materi: "", pemateri: "", fotoKegiatan: null, tanggal: "", jamMulai: "", jamSelesai: "" }); setHistoryEditSearch("");
+      setEditingHistory(null);
   };
 
   const handleProposeGraduation = (item) => { if (item.graduationStatus) { showToast("KPM sudah dalam daftar usulan graduasi."); return; } updateKpmItem({ ...item, graduationStatus: 'proposed' }); showToast("Berhasil diusulkan graduasi"); };
@@ -1926,168 +1883,13 @@ export default function App() {
       )}
 
       {editingHistory && (
-          <div className="fixed inset-0 z-[100] bg-gray-100/90 dark:bg-gray-950/90 backdrop-blur-md flex flex-col animate-in fade-in">
-              <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-4 shadow-sm flex items-center justify-between">
-                  <div><h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><History className="text-blue-600"/> Edit Riwayat Sesi</h2><p className="text-xs text-gray-500 dark:text-gray-400">{editingHistory.groupName} - {tempHistoryMeta.tanggal || editingHistory.date}</p></div>
-                  <button onClick={() => { setEditingHistory(null); setTempHistoryDetails([]); setTempHistoryMeta({ tempat: "", materi: "", pemateri: "", fotoKegiatan: null, tanggal: "", jamMulai: "", jamSelesai: "" }); setHistoryEditSearch(""); }} aria-label="Tutup edit riwayat" title="Tutup" className="p-2 bg-gray-100 dark:bg-gray-800 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition"><X size={20} className="text-gray-500 dark:text-gray-400"/></button>
-              </div>
-              <div className="bg-gray-50 dark:bg-gray-900/50 px-4 py-2.5 border-b border-gray-100 dark:border-gray-800">
-                  <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">Aksi cepat</span>
-                      <button onClick={() => handleMarkAllTempPresent(true)} className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-lg text-xs font-bold hover:border-green-300 hover:text-green-700 dark:hover:text-green-400 transition flex items-center gap-1.5"><CheckCheck size={14} className="text-green-500"/> Hadirkan Semua</button>
-                      <button onClick={handleMarkAllTempBaik} className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-lg text-xs font-bold hover:border-blue-300 hover:text-blue-700 dark:hover:text-blue-400 transition flex items-center gap-1.5"><CheckCircle size={14} className="text-blue-500"/> Semua Baik</button>
-                      <button onClick={() => handleMarkAllTempPresent(false)} className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 rounded-lg text-xs font-bold hover:border-red-300 hover:text-red-600 dark:hover:text-red-400 transition flex items-center gap-1.5"><X size={14} className="text-red-400"/> Kosongkan Semua</button>
-                  </div>
-              </div>
-              
-              {/* DETAIL SESI (ACCORDION — default tertutup agar fokus ke daftar KPM) */}
-              <div className="bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800 shrink-0">
-                  <div className="max-w-3xl mx-auto">
-                      <button onClick={() => setHistoryMetaOpen(v => !v)} className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition text-left">
-                          <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-xs font-bold text-gray-700 dark:text-gray-200 shrink-0">Detail Sesi</span>
-                              <span className="text-xs text-gray-400 truncate">{tempHistoryMeta.tanggal || editingHistory.date}{tempHistoryMeta.tempat ? ` · ${tempHistoryMeta.tempat}` : ''}</span>
-                              {!tempHistoryMeta.fotoKegiatan && (
-                                  <span className="shrink-0 inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60"><ImageOff size={10}/> Belum ada foto</span>
-                              )}
-                          </div>
-                          <ChevronDown size={16} className={`shrink-0 text-gray-400 transition-transform duration-300 ${historyMetaOpen ? 'rotate-180' : ''}`} />
-                      </button>
-
-                      <div className={`transition-all duration-300 ease-in-out overflow-hidden ${historyMetaOpen ? 'max-h-[760px] opacity-100' : 'max-h-0 opacity-0'}`}>
-                          <div className="px-4 pb-4 space-y-3">
-                              {/* Baris 1 — kapan & di mana */}
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                  <div>
-                                      <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block">Tanggal</label>
-                                      <input type="date" value={tempHistoryMeta.tanggal} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, tanggal: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:text-white transition" />
-                                  </div>
-                                  <div>
-                                      <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block">Tempat</label>
-                                      <input type="text" value={tempHistoryMeta.tempat} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, tempat: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:text-white transition" placeholder="Contoh: Rumah Ibu Rubinem, Jetis RT 4 RW 32" />
-                                  </div>
-                              </div>
-
-                              {/* Baris 2 — jam mulai & selesai (berpasangan) */}
-                              <div className="grid grid-cols-2 gap-3">
-                                  <div>
-                                      <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block">Jam Mulai</label>
-                                      <input type="time" value={tempHistoryMeta.jamMulai || ""} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, jamMulai: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:text-white transition" />
-                                  </div>
-                                  <div>
-                                      <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block">Jam Selesai</label>
-                                      <input type="time" value={tempHistoryMeta.jamSelesai || ""} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, jamSelesai: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:text-white transition" />
-                                  </div>
-                              </div>
-
-                              {/* Catatan bantuan jam */}
-                              <p className="flex items-start gap-1.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed bg-blue-50/60 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/40 rounded-xl px-3 py-2">
-                                  <HelpCircle size={13} className="shrink-0 mt-px text-blue-500"/>
-                                  <span>Jam ini ikut tersimpan & dipakai di laporan SIKS — baris <b>Waktu Pelaksanaan</b> serta rangkuman kegiatan (&quot;... pukul 09:30-11:30 WIB ...&quot;). Ubah di sini, lalu <b>Simpan Perubahan</b>.</span>
-                              </p>
-
-                              {/* Baris 3 — materi (textarea: teks panjang tetap terbaca utuh) */}
-                              <div>
-                                  <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block">Materi / Sesi</label>
-                                  <textarea rows={2} value={tempHistoryMeta.materi} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, materi: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:text-white transition resize-y leading-relaxed" placeholder="Tulis materi lengkap seperti yang akan muncul di laporan SIKS..." />
-                                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 tabular-nums">{(tempHistoryMeta.materi || '').length} karakter</p>
-                              </div>
-
-                              {/* Baris 4 — pemateri & dokumentasi */}
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                  <div>
-                                      <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block">Pemateri</label>
-                                      <input type="text" value={tempHistoryMeta.pemateri} onChange={e=>setTempHistoryMeta({...tempHistoryMeta, pemateri: e.target.value})} className="w-full text-sm p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:text-white transition" placeholder="Contoh: Pendamping PKH" />
-                                  </div>
-                                  <div>
-                                      <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1 block">Foto Dokumentasi</label>
-                                      {tempHistoryMeta.fotoKegiatan ? (
-                                          <div className="flex items-center gap-2">
-                                              <div className="w-20 h-14 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 shrink-0"><img src={tempHistoryMeta.fotoKegiatan} alt="Preview foto dokumentasi" className="w-full h-full object-cover"/></div>
-                                              <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition">Ganti<input type="file" accept="image/*" className="hidden" onChange={handleHistoryPhotoUpload} /></label>
-                                              <button onClick={() => setTempHistoryMeta(prev => ({...prev, fotoKegiatan: null}))} aria-label="Hapus foto dokumentasi" title="Hapus Foto" className="p-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-400 hover:text-red-500 hover:border-red-200 transition"><X size={14}/></button>
-                                              <TandaGeotag foto={tempHistoryMeta.fotoKegiatan} />
-                                          </div>
-                                      ) : (
-                                          <label className="w-full cursor-pointer flex items-center justify-center gap-2 border-2 border-dashed border-amber-300/70 dark:border-amber-700/60 rounded-xl hover:bg-amber-50/50 dark:hover:bg-amber-900/10 transition text-amber-600 dark:text-amber-400 py-3 bg-amber-50/30 dark:bg-transparent">
-                                              {isCompressing ? <Loader2 className="animate-spin" size={14}/> : <Camera size={14}/>}
-                                              <span className="text-xs font-bold leading-none">Unggah Bukti Foto</span>
-                                              <input type="file" accept="image/*" className="hidden" onChange={handleHistoryPhotoUpload} />
-                                          </label>
-                                      )}
-                                  </div>
-                              </div>
-                          </div>
-                      </div>
-                  </div>
-              </div>
-
-              <div className="px-4 pt-3 max-w-3xl mx-auto w-full shrink-0">
-                  <div className="flex items-center gap-2">
-                      <div className="flex-1 flex items-center px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus-within:border-blue-500 transition">
-                          <Search size={15} className="text-gray-400 mr-2 shrink-0" />
-                          <input type="text" value={historyEditSearch} onChange={e=>setHistoryEditSearch(e.target.value)} placeholder="Cari nama KPM..." className="bg-transparent outline-none w-full text-sm font-medium dark:text-white placeholder-gray-400" />
-                          {historyEditSearch && <button onClick={()=>setHistoryEditSearch("")} aria-label="Hapus pencarian KPM" title="Hapus pencarian" className="ml-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 shrink-0"><X size={14}/></button>}
-                      </div>
-                      <span className="shrink-0 text-xs font-bold text-gray-500 dark:text-gray-400 tabular-nums">
-                          {tempHistoryDetails.filter(d => (d.name || "").toLowerCase().includes(historyEditSearch.toLowerCase())).length} KPM
-                      </span>
-                  </div>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 pt-3 max-w-3xl mx-auto w-full">
-                  <div className="space-y-1.5">
-                      {tempHistoryDetails.map((kpm, idx) => ({ kpm, idx })).filter(({ kpm }) => (kpm.name || "").toLowerCase().includes(historyEditSearch.toLowerCase())).map(({ kpm, idx }) => {
-                          const st = archivedStatus(kpm);
-                          const warisan = kpm.statusWarisan === true;
-                          return (
-                          <div key={idx} className={`flex flex-wrap items-center gap-2 py-2 px-2.5 rounded-xl border ${kpm.presence ? 'bg-white dark:bg-gray-800 border-green-200 dark:border-green-900' : 'bg-white dark:bg-gray-900 border-gray-100 dark:border-gray-800'}`}>
-                              <span className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 text-xs font-bold">{idx + 1}</span>
-                              <p className="flex-1 min-w-0 font-bold text-[13px] truncate text-gray-900 dark:text-white">
-                                  {kpm.name}
-                                  {warisan && <span title="Status diturunkan dari data lama yang hanya mencatat hadir/tidak hadir — ketuk salah satu untuk menetapkan" className="ml-1.5 align-middle text-xs font-bold px-1.5 py-px rounded-md bg-gray-100 text-gray-500 border border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">data lama</span>}
-                              </p>
-                              <div className="shrink-0 w-28">
-                                  <select value={kpm.understanding} onChange={(e) => handleTempHistoryChange(idx, 'understanding', e.target.value)} disabled={!kpm.presence} className="w-full text-xs p-2 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:ring-2 focus:ring-blue-500 dark:text-white disabled:opacity-40">
-                                      {UNDERSTANDING_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
-                                  </select>
-                              </div>
-                              <div className="w-full sm:w-auto grid grid-cols-3 sm:flex gap-1.5" role="group" aria-label={`Status kehadiran ${kpm.name}`}>
-                                  {ATTENDANCE_STATUSES.map(s => {
-                                      const aktif = st === s;
-                                      const warna = s === ATTENDANCE_HADIR
-                                          ? (aktif ? 'bg-green-600 text-white border-green-600' : 'text-green-700 border-green-200 hover:bg-green-50 dark:text-green-400 dark:border-green-900 dark:hover:bg-green-900/20')
-                                          : s === ATTENDANCE_SAKIT
-                                          ? (aktif ? 'bg-amber-500 text-white border-amber-500' : 'text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-900 dark:hover:bg-amber-900/20')
-                                          : (aktif ? 'bg-red-500 text-white border-red-500' : 'text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900 dark:hover:bg-red-900/20');
-                                      return (
-                                          <button key={s} onClick={() => handleTempHistoryStatus(idx, s)} aria-pressed={aktif} className={`py-2 sm:py-1.5 sm:px-3 rounded-lg text-xs font-bold border transition active:scale-95 ${aktif ? warna : `bg-transparent ${warna}`} ${aktif && warisan ? 'opacity-70 border-dashed' : ''}`}>
-                                              {ATTENDANCE_LABELS[s]}
-                                          </button>
-                                      );
-                                  })}
-                              </div>
-                          </div>
-                          );
-                      })}
-                      {historyEditSearch && tempHistoryDetails.filter(d => (d.name || "").toLowerCase().includes(historyEditSearch.toLowerCase())).length === 0 && (
-                          <p className="text-center text-xs text-gray-400 dark:text-gray-500 py-10">Tidak ada nama yang cocok dengan &quot;{historyEditSearch}&quot;.</p>
-                      )}
-                  </div>
-              </div>
-              <div className="bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 p-4 pb-safe shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-                  <div className="max-w-3xl mx-auto flex flex-col sm:flex-row items-center sm:justify-between gap-3">
-                      <div className="text-xs text-gray-500 dark:text-gray-400 order-1 sm:order-none">
-                          <span className="font-bold text-green-600">{tempHistoryDetails.filter(d => archivedStatus(d) === ATTENDANCE_HADIR).length}</span> Hadir,{' '}
-                          <span className="font-bold text-amber-600">{tempHistoryDetails.filter(d => archivedStatus(d) === ATTENDANCE_SAKIT).length}</span> Sakit,{' '}
-                          <span className="font-bold text-red-500">{tempHistoryDetails.filter(d => archivedStatus(d) === ATTENDANCE_ALFA).length}</span> Alfa
-                      </div>
-                      <div className="flex gap-3 w-full sm:w-auto">
-                          <button onClick={() => { setEditingHistory(null); setTempHistoryDetails([]); setTempHistoryMeta({ tempat: "", materi: "", pemateri: "", fotoKegiatan: null, tanggal: "", jamMulai: "", jamSelesai: "" }); setHistoryEditSearch(""); }} className="flex-1 sm:flex-none px-6 py-3 rounded-xl font-bold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 transition">Batal</button>
-                          <button onClick={saveHistoryEdit} className="flex-1 sm:flex-none px-6 py-3 rounded-xl font-bold bg-blue-600 text-white hover:bg-blue-700 transition flex items-center justify-center gap-2"><Save size={18}/> Simpan Perubahan</button>
-                      </div>
-                  </div>
-              </div>
-          </div>
+          <EditRiwayatDialog
+              key={editingHistory.sesi.id}
+              sesi={editingHistory.sesi} detailAwal={editingHistory.details} metaAwal={editingHistory.meta}
+              muatFoto={() => muatFotoSesi({ db, appId, uid: user?.uid, item: editingHistory.sesi })}
+              onSimpan={saveHistoryEdit} onTutup={() => setEditingHistory(null)}
+              showToast={showToast} showAlert={showAlert}
+          />
       )}
 
       {showGroupFilter && (
