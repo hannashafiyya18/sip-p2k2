@@ -134,9 +134,9 @@ export default function InputTab({
       <div className={`flex flex-col gap-2 sticky top-0 -mx-4 px-4 md:-mx-8 md:px-8 py-2 bg-gray-50 dark:bg-gray-950 ${showToolsMenu ? 'z-[70]' : 'z-30'}`}>
        <div className="flex gap-2">
          <div className="flex-1 min-w-0 flex flex-col gap-2">
-            <div className={`flex items-center h-12 px-4 rounded-xl transition-all focus-within:ring-2 focus-within:ring-dongker-500/25 ${cardColor}`}>
+            <div className={`flex items-center h-12 px-3.5 sm:px-4 rounded-xl transition-all focus-within:ring-2 focus-within:ring-dongker-500/25 ${cardColor}`}>
                 <Search className="text-gray-400 mr-3 shrink-0" size={18} />
-                <input type="search" inputMode="search" aria-label="Cari nama KPM atau NIK" placeholder="Cari nama KPM atau NIK..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="bg-transparent border-none outline-none w-full text-sm font-medium dark:text-white placeholder-gray-400" />
+                <input type="search" inputMode="search" aria-label="Cari nama KPM atau NIK" placeholder="Cari nama/NIK" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="bg-transparent border-none outline-none w-full text-sm font-medium dark:text-white placeholder-gray-400" />
                 {searchTerm ? (
                     <>
                         <span className={`shrink-0 text-xs font-bold px-2 py-0.5 rounded-full tabular-nums ${subText}`}>{filteredData.length} hasil</span>
@@ -145,13 +145,14 @@ export default function InputTab({
                         </button>
                     </>
                 ) : (
-                    <span className={`shrink-0 text-xs font-bold tabular-nums ${subText}`}>{filteredData.length} KPM</span>
+                    <span className={`hidden sm:inline shrink-0 text-xs font-bold tabular-nums ${subText}`}>{filteredData.length} KPM</span>
                 )}
             </div>
 
          </div>
 
          <div className="flex gap-2 shrink-0">
+             <button onClick={() => handleAddKPM()} aria-label="Tambah KPM" className="h-12 px-3.5 sm:px-4 rounded-xl bg-dongker-600 hover:bg-dongker-700 text-white dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 font-bold text-sm flex items-center gap-1.5 whitespace-nowrap transition active:scale-95"><Plus size={18} /><span><span className="hidden sm:inline">Tambah </span>KPM</span></button>
              <div className="relative">
                  <button onClick={() => setShowToolsMenu(!showToolsMenu)} aria-label="Alat sesi & data" aria-expanded={showToolsMenu} className={`w-12 h-12 flex items-center justify-center rounded-xl transition active:scale-95 ${showToolsMenu ? 'bg-dongker-600 text-white' : 'bg-dongker-50 text-dongker-600 hover:bg-dongker-100 dark:bg-dongker-900 dark:text-dongker-200'}`}>{showToolsMenu ? <X size={20} /> : <Grid size={20} />}</button>
                   {showToolsMenu && (
@@ -159,10 +160,6 @@ export default function InputTab({
                           <div className="fixed inset-0 z-[1] bg-black/30 backdrop-blur-[2px] animate-in fade-in duration-200" onClick={() => setShowToolsMenu(false)}></div>
                           <div className="fixed left-3 right-3 bottom-6 sm:bottom-auto sm:left-auto sm:absolute sm:right-0 sm:top-full sm:mt-2 sm:w-72 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 z-[2] p-2 animate-in fade-in slide-in-from-bottom-6 sm:slide-in-from-bottom-0 sm:slide-in-from-top-2 duration-200 origin-top-right max-h-[70vh] overflow-y-auto custom-scrollbar pb-safe">
                               <p className="px-3 pt-2 pb-1.5 text-xs font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Sesi Pertemuan</p>
-                              <button onClick={() => { handleAddKPM(); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/60 active:scale-[0.98] transition text-left">
-                                  <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"><Plus size={18} /></div>
-                                  <div className="min-w-0"><p className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight">Tambah KPM</p><p className="text-xs text-gray-400 dark:text-gray-500">Buat data KPM baru</p></div>
-                              </button>
                               <button onClick={() => { handleMarkAllPresent(); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/60 active:scale-[0.98] transition text-left">
                                   <div className="w-9 h-9 rounded-lg shrink-0 flex items-center justify-center bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400"><CheckSquare size={18} /></div>
                                   <div className="min-w-0"><p className="text-sm font-bold text-gray-800 dark:text-gray-100 leading-tight">Hadir Semua</p><p className="text-xs text-gray-400 dark:text-gray-500">Tandai semua KPM hadir</p></div>
@@ -369,7 +366,7 @@ export default function InputTab({
                       title={searchTerm ? "Tidak Ada Hasil" : "Belum Ada Data KPM"}
                       description={searchTerm ? `Tidak ditemukan KPM dengan kata kunci "${searchTerm}".` : "Import file CSV/Excel dari menu Pengaturan,\natau tambahkan data KPM secara manual."}
                       icons={searchTerm ? [Search] : [Upload, Users, Plus]}
-                      action={searchTerm ? undefined : { label: "+ Tambah KPM Manual", onClick: handleAddKPM }}
+                      action={searchTerm ? undefined : { label: "+ Tambah KPM", onClick: () => handleAddKPM() }}
                   />
               </div>
           )}
