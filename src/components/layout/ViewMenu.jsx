@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Moon, Smartphone, Download, Wrench, ChevronRight, Upload, LogOut, Layers } from 'lucide-react';
+import { Sun, Moon, Smartphone, Download, Wrench, ChevronRight, Upload, LogOut, Layers, DatabaseBackup } from 'lucide-react';
 
 // Isi menu Pengaturan (tema, kepadatan, laporan & data). Dipakai header HP
 // (membuka ke bawah) dan rail samping laptop (membuka ke atas).
@@ -8,7 +8,7 @@ export default function ViewMenu({
   viewSettings, setViewSettings,
   isInstallable, handleInstallClick, onOpenImport,
   setShowReportConfig, setIsConfigOpen, setActiveTab,
-  user, handleLogout,
+  user, handleLogout, perluCadangan,
 }) {
   const pos = placement === 'up'
     ? 'bottom-full left-0 mb-2 origin-bottom-left'
@@ -49,6 +49,10 @@ export default function ViewMenu({
           <button onClick={() => { setActiveTab('kelompok'); onClose(); }} className={row}>
             <span className="flex items-center gap-2.5"><Layers size={16} className="text-dongker-600 dark:text-dongker-300" />Kelola kelompok</span>
             <ChevronRight size={16} className="text-gray-400" />
+          </button>
+          <button onClick={() => { setActiveTab('data'); onClose(); }} className={row}>
+            <span className="flex items-center gap-2.5"><DatabaseBackup size={16} className="text-dongker-600 dark:text-dongker-300" />Data &amp; cadangan</span>
+            {perluCadangan ? <span className="text-xs font-bold text-sakit-700 dark:text-sakit-300">Perlu dicadangkan</span> : <ChevronRight size={16} className="text-gray-400" />}
           </button>
           {isInstallable && (
             <button onClick={() => { handleInstallClick(); onClose(); }} className={row}>
