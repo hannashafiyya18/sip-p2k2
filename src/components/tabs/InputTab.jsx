@@ -3,7 +3,7 @@ import {
   MagnifyingGlassIcon, XIcon, CaretDownIcon, CaretRightIcon, ChecksIcon, CheckIcon, PlusIcon,
   PencilSimpleIcon, CircleNotchIcon, UsersThreeIcon, FileArrowUpIcon,
 } from '@phosphor-icons/react';
-import { formatRupiah, calculateTotalAid, workingStatus, ringkasKomponen, namaRapi, ringkasMateri } from '../../utils/helpers';
+import { formatRupiah, calculateTotalAid, workingStatus, ringkasKomponen, namaRapi, alamatRapi, ringkasMateri } from '../../utils/helpers';
 import { useLayarLebar } from '../../hooks/useMedia';
 import DateBlock from '../ui/DateBlock';
 import DetailSesi from '../ui/DetailSesi';
@@ -32,7 +32,7 @@ export default function InputTab({
   generateAbsensiPDF, isGeneratingPDF, autoAssess, setAutoAssess,
   paginatedData, filteredData, visibleCount, loadMoreRef, expandedId, setExpandedId,
   handleAttendanceChange, handleUnderstandingChange, openNoteModal, openEditModal,
-  handleProposeGraduation, handleDeleteKPM, handleScanAbsen, isScanningAbsen,
+  handleProposeGraduation, handleScanAbsen, isScanningAbsen,
 }) {
   const lebar = useLayarLebar();
   const [menuScan, setMenuScan] = React.useState(false);
@@ -95,8 +95,7 @@ export default function InputTab({
         onPemahaman={(v) => handleUnderstandingChange(item, v)}
         onCatatan={lalu(() => openNoteModal(item.id, item.name, item.note))}
         onEdit={lalu(() => openEditModal(item))}
-        onGraduasi={lalu(() => handleProposeGraduation(item))}
-        onHapus={lalu(() => handleDeleteKPM(item.id))} />
+        onGraduasi={lalu(() => handleProposeGraduation(item))} />
     );
   };
 
@@ -235,8 +234,9 @@ export default function InputTab({
       {kpmTerbuka && (
         <LembarBawah judul={namaRapi(kpmTerbuka.name)} onTutup={() => setExpandedId(null)}>
           <p className="text-sm font-medium leading-relaxed text-gray-600 dark:text-gray-400">
-            {kpmTerbuka.address && <span className="block">{kpmTerbuka.address}</span>}
-            {[ringkasKomponen(kpmTerbuka.components) || 'Tanpa komponen', danaKpm > 0 && formatRupiah(danaKpm), kpmTerbuka.bpnt && 'BPNT'].filter(Boolean).join(' · ')}
+            <span className="block">{alamatRapi(kpmTerbuka.address) || 'Alamat belum diisi'}</span>
+            <span className="block">{[ringkasKomponen(kpmTerbuka.components) || 'Tanpa komponen', danaKpm > 0 && formatRupiah(danaKpm)].filter(Boolean).join(' · ')}</span>
+            <span className="block">Penerima {kpmTerbuka.bpnt ? 'PKH dan BPNT' : 'PKH'}</span>
           </p>
           {rincian(kpmTerbuka)}
         </LembarBawah>

@@ -212,6 +212,13 @@ export const namaRapi = (nama = '') => {
   return teks.toLowerCase().replace(/(^|[^\p{L}'’])(\p{L})/gu, (_, depan, huruf) => depan + huruf.toUpperCase());
 };
 
+/** Alamat untuk ditampilkan: "RAJEK RT 2 RW 31" → "Rajek RT 2 RW 31"; kosong atau "-" → "". Data asli tidak diubah. */
+export const alamatRapi = (alamat = '') => {
+  const teks = String(alamat || '').trim();
+  if (!teks || teks === '-') return '';
+  return namaRapi(teks).replace(/(?<!\p{L})(Rt|Rw|Dk|Dn|Ii|Iii|Iv|Vi|Vii|Viii)(?!\p{L})/gu, (s) => s.toUpperCase());
+};
+
 /** "Modul X - Sesi 11: Judul" → "Sesi 11: Judul"; format lain hanya dibuang kata "Modul"-nya. */
 export const ringkasMateri = (materi = '') => {
   const teks = String(materi || '');

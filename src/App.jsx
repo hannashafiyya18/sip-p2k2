@@ -13,7 +13,7 @@ import { collection, query, onSnapshot, doc, setDoc, deleteDoc, writeBatch } fro
 
 // --- IMPORT CONSTANTS, HELPERS, & PDF ---
 import { AID_VALUES, PKH_MODULES, INITIAL_DATA, DEFAULT_CONFIG, STORAGE_KEY_DATA, STORAGE_KEY_CONFIG, STORAGE_KEY_HISTORY, STORAGE_KEY_VIEW_SETTINGS, STORAGE_KEY_AUTO_ASSESS, STORAGE_KEY_LOGO_KIRI, STORAGE_KEY_LOGO_KANAN, ATTENDANCE_HADIR, ATTENDANCE_SAKIT, ATTENDANCE_ALFA, SIKS_MATERI } from './utils/constants';
-import { calculateTotalAid, sanitizeForFirestore, compressImage, safeSetItem, stripHeavyHistoryFields, deriveUnderstanding, findDuplicateKpm, workingStatus, archivedStatus, withAttendance, countAttendance, isAttendanceStatus, namaRapi } from './utils/helpers';
+import { calculateTotalAid, sanitizeForFirestore, compressImage, safeSetItem, stripHeavyHistoryFields, deriveUnderstanding, findDuplicateKpm, workingStatus, archivedStatus, withAttendance, countAttendance, isAttendanceStatus, namaRapi, alamatRapi } from './utils/helpers';
 import { exportGraduationLetter, exportSemesterPDF, exportLaporanBulananPDF, exportAbsensiPDF, exportPemantauanSesiPDF } from './utils/pdfGenerator';
 import { muatFotoSesi, muatBanyakFotoSesi, ingatFotoSesi, lupakanFotoSesi } from './utils/historyMedia';
 import { SEMUA, tanggalLokal, tanggalPanjang } from './utils/riwayat';
@@ -338,7 +338,7 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast({ show: false, message: '', variant: 'success' }), action ? 10000 : variant === 'warning' ? 5500 : 3000);
   };
   const showAlert = (title, message) => setModal({ isOpen: true, type: 'alert', title, message, onConfirm: null, variant: 'danger' });
-  const showConfirm = (title, message, onConfirm, variant = 'danger') => setModal({ isOpen: true, type: 'confirm', title, message, onConfirm, variant });
+  const showConfirm = (title, message, onConfirm, variant = 'danger', labelYa = 'Ya, Lanjutkan') => setModal({ isOpen: true, type: 'confirm', title, message, onConfirm, variant, labelYa });
   const closeModal = () => setModal({ ...modal, isOpen: false });
   const openNoteModal = (kpmId, kpmName, currentNote) => setNoteModal({ isOpen: true, kpmId, kpmName, text: currentNote || '' });
   const closeNoteModal = () => setNoteModal({ isOpen: false, kpmId: null, kpmName: '', text: '' });
@@ -633,16 +633,23 @@ export default function App() {
     setEditModal({ isOpen: true, data: newItem, isNew: true });
   };
 
-  const handleDeleteKPM = async (id) => showConfirm("Hapus Data", "Permanen?", async () => {
-    try {
-      if (user && db) { await deleteDoc(doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(id))); }
-      else { setData(prev => prev.filter(item => item.id !== id)); }
-      closeModal(); showToast("Dihapus");
-    } catch (e) {
-      console.error("Hapus KPM gagal", e);
-      showToast("Gagal menghapus — periksa koneksi.", 'warning');
-    }
-  });
+  // Dibuka dari formulir Edit. Formulir ditutup lebih dulu supaya KPM yang sudah dihapus tidak bisa tersimpan lagi dari sana.
+  const handleDeleteKPM = ({ id, name, address }) => {
+    const nama = namaRapi(name);
+    const alamat = alamatRapi(address);
+    const pesan = <>{alamat && <b className="block mb-1 text-gray-700 dark:text-gray-200">{alamat}</b>}Data KPM ini dihapus permanen dan tidak bisa dikembalikan.</>;
+    showConfirm(`Hapus data ${nama}?`, pesan, async () => {
+      closeEditModal();
+      try {
+        if (user && db) { await deleteDoc(doc(db, `artifacts/${appId}/users/${user.uid}/kpm_data`, String(id))); }
+        else { setData(prev => prev.filter(item => item.id !== id)); }
+        showToast(`Data ${nama} dihapus`);
+      } catch (e) {
+        console.error("Hapus KPM gagal", e);
+        showToast("Gagal menghapus — periksa koneksi.", 'warning');
+      }
+    }, 'danger', 'Ya, hapus');
+  };
   // Aksi seluruh-data hanya boleh jalan saat cloud tersambung: saat offline daftar di layar bisa
   // usang, dan kiriman Firestore menggantung tanpa kabar gagal.
   const cloudSiap = (pesan = "Aksi ini mengubah seluruh data, jadi harus tersambung ke internet. Coba lagi setelah koneksi pulih.") => {
@@ -1409,8 +1416,8 @@ export default function App() {
               <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${modal.variant === 'primary' ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' : 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400'}`}>{modal.variant === 'primary' ? <HelpCircle size={32}/> : <AlertTriangle size={32}/>}</div>
               <h3 className="font-bold text-lg mb-2 dark:text-white">{modal.title}</h3><p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{modal.message}</p>
               <div className="flex gap-3">
-                  <button onClick={closeModal} className="flex-1 py-3 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-[0.98] transition">Batal</button>
-                  {modal.type === 'confirm' && (<button onClick={() => { modal.onConfirm(); closeModal(); }} className={`flex-1 py-3 rounded-xl font-bold text-white shadow-lg active:scale-[0.98] transition ${modal.variant === 'primary' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-red-600 hover:bg-red-700'}`}>Ya, Lanjutkan</button>)}
+                  <button autoFocus onClick={closeModal} className="flex-1 py-3 rounded-xl font-bold bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-[0.98] transition">Batal</button>
+                  {modal.type === 'confirm' && (<button onClick={() => { modal.onConfirm(); closeModal(); }} className={`flex-1 py-3 rounded-xl font-bold text-white shadow-lg active:scale-[0.98] transition ${modal.variant === 'primary' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-red-600 hover:bg-red-700'}`}>{modal.labelYa}</button>)}
               </div>
           </div>
       </div>
@@ -1710,7 +1717,7 @@ export default function App() {
               expandedId={expandedId} setExpandedId={setExpandedId}
               handleAttendanceChange={handleAttendanceChange} handleUnderstandingChange={handleUnderstandingChange}
               openNoteModal={openNoteModal} openEditModal={openEditModal} handleProposeGraduation={handleProposeGraduation}
-              handleDeleteKPM={handleDeleteKPM} handleScanAbsen={handleScanAbsen} isScanningAbsen={isScanningAbsen}
+              handleScanAbsen={handleScanAbsen} isScanningAbsen={isScanningAbsen}
            />
         )}
 
@@ -2009,7 +2016,7 @@ export default function App() {
 
       {editModal.isOpen && editModal.data && (
         <KpmFormDialog item={editModal.data} isNew={!!editModal.isNew} data={data}
-          onSave={updateKpmItem} onScan={handleScanKtp} onClose={closeEditModal} onSelesai={selesaiFormKpm} />
+          onSave={updateKpmItem} onScan={handleScanKtp} onClose={closeEditModal} onSelesai={selesaiFormKpm} onHapus={() => handleDeleteKPM(editModal.data)} />
       )}
 
       {noteModal.isOpen && (
