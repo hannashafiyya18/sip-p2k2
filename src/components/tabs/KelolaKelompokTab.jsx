@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Sparkles, GitMerge, Pencil, Plus, TriangleAlert, ChevronRight, ArrowLeft, ArrowRightLeft, FileUp, History, CheckCheck, Check, Minus, MapPin, Layers, Loader2 } from 'lucide-react';
+import { Search, Sparkles, GitMerge, Pencil, Plus, TriangleAlert, ChevronRight, ArrowRightLeft, FileUp, History, CheckCheck, Check, Minus, MapPin, Layers, Loader2 } from 'lucide-react';
 import PageHead from '../ui/PageHead';
 import GroupActionDialog from '../ui/GroupActionDialog';
 import { findSimilarGroups, addressSuggestsGroup, maskNik } from '../../utils/importKpm';
@@ -84,8 +84,9 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
   const head = current ? (
     <div className="xl:hidden">
       <PageHead
-        title={<div className="flex items-center gap-3 min-w-0"><button onClick={() => openGroup(null)} aria-label="Kembali ke daftar kelompok" className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0"><ArrowLeft size={20} /></button><h2 className="text-[24px] font-extrabold tracking-tight leading-tight truncate">{current}</h2></div>}
+        title={current} onBack={() => openGroup(null)} backLabel="Kembali ke daftar kelompok"
         subtitle={`${members.length} KPM · ${sessionCounts[current] || 0} sesi di Riwayat`}
+        fakta={[[members.length, 'KPM'], [sessionCounts[current] || 0, 'sesi di Riwayat']]}
       />
     </div>
   ) : null;
@@ -97,11 +98,13 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
         <PageHead
           title="Kelola Kelompok"
           subtitle={`${groups.length} kelompok · ${data.length} KPM — rapikan nama, gabungkan yang kembar, pindahkan KPM yang salah kelompok.`}
+          fakta={[[groups.length, 'kelompok'], [data.length, 'KPM']]}
           actions={<div className="hidden xl:flex gap-2">
-            <button onClick={onOpenImport} className="flex h-11 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm items-center gap-2 transition"><FileUp size={17} /> Import ulang file koreksi</button>
-            <button onClick={() => onAddKpm(current || '')} className="flex h-11 px-4 rounded-xl bg-white hover:bg-dongker-50 text-dongker-600 font-bold text-sm items-center gap-2 transition"><Plus size={17} /> Tambah KPM</button>
+            <button onClick={onOpenImport} className="shrink-0 h-11 px-4 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-dongker-600 dark:text-dongker-200 hover:bg-gray-50 dark:hover:bg-gray-800 font-bold text-sm flex items-center gap-2 transition"><FileUp size={17} /> Import ulang file koreksi</button>
+            <button onClick={() => onAddKpm(current || '')} className="shrink-0 h-11 px-4 rounded-xl bg-dongker-600 hover:bg-dongker-700 text-white dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 font-bold text-sm flex items-center gap-2 transition"><Plus size={17} /> Tambah KPM</button>
           </div>}
         />
+        <p className="hidden md:block mt-4 text-sm text-gray-600 dark:text-gray-400">Rapikan nama, gabungkan yang kembar, pindahkan KPM yang salah kelompok.</p>
       </div>
 
       {similarPairs.length > 0 && !current && (

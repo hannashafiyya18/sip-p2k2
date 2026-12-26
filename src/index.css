@@ -27,6 +27,8 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .font-num.font-bold, .font-num.font-extrabold { font-weight: 700; }
+
   /* Permukaan browser ikut design system: seleksi teks, caret, kolom angka */
   ::selection { background: theme('colors.dongker.200'); color: theme('colors.dongker.900'); }
   .dark ::selection { background: theme('colors.dongker.500'); color: #fff; }

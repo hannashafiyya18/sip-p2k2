@@ -1700,9 +1700,9 @@ export default function App() {
       />
 
       {!kepalaSendiri && <Header menu={menuHp} />}
-      {!kepalaSendiri && peringatanCloud && <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4 -mb-2">{peringatanCloud}</div>}
+      {!kepalaSendiri && peringatanCloud && <div className="px-4 md:px-6 pt-4 -mb-2 md:mb-4">{peringatanCloud}</div>}
 
-      <main className={kepalaSendiri ? '' : 'max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6'}>
+      <main className={kepalaSendiri ? '' : 'px-4 md:px-6 py-6 md:pt-0 space-y-6'}>
         {activeTab === 'input' && (
            <InputTab
               menu={menuHp} peringatan={peringatanCloud} stats={stats} isCompact={isCompact}

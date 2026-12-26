@@ -47,7 +47,7 @@ export default function DataCadanganTab({ jumlahKpm, jumlahRiwayat, cadanganTera
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
-      <PageHead title="Data & cadangan" subtitle={`${jumlahKpm} KPM · ${jumlahRiwayat} sesi di Riwayat`} />
+      <PageHead title="Data & cadangan" subtitle={`${jumlahKpm} KPM · ${jumlahRiwayat} sesi di Riwayat`} fakta={[[jumlahKpm, 'KPM'], [jumlahRiwayat, 'sesi di Riwayat']]} />
 
       <div className="max-w-3xl space-y-6">
         <section aria-label="Status cadangan" className={`${kartu} ${!kosong && perluCadangan ? 'border-sakit-200 dark:border-sakit-800' : garis}`}>

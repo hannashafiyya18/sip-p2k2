@@ -29,7 +29,7 @@ export default function ScanAbsenButton({ onScan, sibuk, terbuka, setTerbuka }) 
     <div className="relative">
       <button ref={tombolRef} type="button" disabled={sibuk} onClick={() => (pakaiMenu ? setTerbuka(!terbuka) : pilih(galeriRef))}
         aria-label="Scan absen dari foto lembar tanda tangan" title="Baca kehadiran dari foto lembar tanda tangan" aria-expanded={pakaiMenu ? terbuka : undefined}
-        className="h-[50px] xl:h-11 px-4 rounded-[14px] xl:rounded-xl bg-dongker-50 xl:bg-dongker-100 text-dongker-600 hover:bg-dongker-100 xl:hover:bg-dongker-200 dark:bg-dongker-900 dark:text-dongker-200 dark:hover:bg-dongker-800 font-bold text-sm flex items-center gap-1.5 whitespace-nowrap transition active:scale-95 disabled:opacity-50 disabled:pointer-events-none">
+        className="h-[50px] xl:h-11 px-4 rounded-[14px] xl:rounded-xl xl:border xl:border-gray-300 xl:dark:border-gray-700 bg-dongker-50 xl:bg-white text-dongker-600 hover:bg-dongker-100 xl:hover:bg-gray-50 dark:bg-dongker-900 xl:dark:bg-gray-900 dark:text-dongker-200 dark:hover:bg-dongker-800 xl:dark:hover:bg-gray-800 font-bold text-sm flex items-center gap-1.5 whitespace-nowrap transition active:scale-95 disabled:opacity-50 disabled:pointer-events-none">
         {sibuk ? <CircleNotchIcon size={20} className="animate-spin" /> : <ScanIcon size={20} />}
         <span>Scan<span className="hidden sm:inline"> absen</span></span>
         {pakaiMenu && <CaretDownIcon size={15} className={`hidden sm:block transition-transform ${terbuka ? 'rotate-180' : ''}`} />}

@@ -8,10 +8,12 @@ import {
   HARI, NAMA_BULAN, PILIHAN_URUT, SEMUA, bulanTahun, cocokCari, kelompokkanTanggal, tanggalLokal, tanggalPendek, urutPerTanggal, urutkanSesi,
 } from '../../utils/riwayat';
 import { DeretBulan, LembarBulan, PilihBulan } from '../ui/BarisBulan';
+import BilahKepala from '../ui/BilahKepala';
 import BarisSesi from '../ui/BarisSesi';
 import CetakLaporan from '../ui/CetakLaporan';
 import DateBlock from '../ui/DateBlock';
 import KelompokBulan from '../ui/KelompokBulan';
+import KepalaPanel from '../ui/KepalaPanel';
 import LembarBawah from '../ui/LembarBawah';
 import MenuBot from '../ui/MenuBot';
 import { AksiSesi, IsiSesi, KepalaSesi } from '../ui/RincianSesi';
@@ -213,46 +215,44 @@ export default function HistoryTab({
   if (lebar) {
     const panel = (judul, ket, isi, kaki) => (
       <div key={mode} className="flex-1 min-h-0 flex flex-col animate-in fade-in duration-200" onKeyDown={(e) => { if (e.key === 'Escape') tutup(); }}>
-        <div className="shrink-0 px-7 pt-5 pb-3 flex items-start justify-between gap-3">
-          <div className="min-w-0 pt-1.5"><h2 className="text-xl font-extrabold tracking-tight leading-snug">{judul}</h2>{ket && <p className="mt-0.5 text-sm font-medium text-gray-600 dark:text-gray-400">{ket}</p>}</div>
+        <KepalaPanel>
+          <div className="min-w-0"><h2 className="text-lg font-bold tracking-tight leading-snug">{judul}</h2>{ket && <p className="mt-0.5 text-sm font-medium text-gray-600 dark:text-gray-400">{ket}</p>}</div>
           <TombolTutup onClick={tutup} />
-        </div>
-        <div className="flex-1 min-h-0 relative overflow-y-auto custom-scrollbar px-7 pt-1 pb-6">{isi}</div>
+        </KepalaPanel>
+        <div className="flex-1 min-h-0 relative overflow-y-auto custom-scrollbar px-7 pt-5 pb-6">{isi}</div>
         {kaki && <div className="shrink-0 px-7 py-4 border-t border-gray-200 dark:border-gray-800">{kaki}</div>}
       </div>
     );
     return (
       <div className="h-dvh flex animate-in fade-in duration-300">
-        <div className="flex-1 min-w-0 flex flex-col px-6 pt-6">
-          {peringatan && <div className="mb-4">{peringatan}</div>}
-          <div className="shrink-0 flex items-center gap-2.5">
-            <div className="flex-1 min-w-0">
-              <h1 className="text-[26px] font-extrabold tracking-tight leading-tight text-gray-900 dark:text-white">Riwayat</h1>
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-400 mt-0.5">{periode} · {filteredHistory.length} sesi</p>
-            </div>
-            <button type="button" onClick={bukaCetak} aria-pressed={mode === 'cetak'} className="shrink-0 h-11 px-4 rounded-xl bg-dongker-100 hover:bg-dongker-200 text-dongker-600 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-dongker-200 font-bold text-sm flex items-center gap-2 transition active:scale-[0.98]"><PrinterIcon size={20} />Cetak laporan</button>
+        <div className="flex-1 min-w-0 flex flex-col">
+          <BilahKepala judul="Riwayat" fakta={[[periode], [filteredHistory.length, 'sesi']]}>
+            <button type="button" onClick={bukaCetak} aria-pressed={mode === 'cetak'} className="shrink-0 h-11 px-4 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-dongker-600 dark:text-dongker-200 hover:bg-gray-50 dark:hover:bg-gray-800 font-bold text-sm flex items-center gap-2 transition active:scale-[0.98]"><PrinterIcon size={18} />Cetak laporan</button>
             {menuBot(`w-11 h-11 rounded-xl bg-white dark:bg-gray-900 flex items-center justify-center ${GARIS}`)}
-          </div>
+          </BilahKepala>
 
-          <LembarBulan {...propsBulan} capaian={capaianBulan} onBukaKelompok={bukaKelompok} onInput={onInput} />
+          <div className="flex-1 min-h-0 flex flex-col px-6 pt-1">
+            {peringatan && <div className="mt-4">{peringatan}</div>}
+            <LembarBulan {...propsBulan} capaian={capaianBulan} onBukaKelompok={bukaKelompok} onInput={onInput} />
 
-          <section aria-label="Daftar sesi" className="mt-4 flex-1 min-h-0 flex flex-col rounded-t-2xl border border-b-0 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
-            <div className="shrink-0 border-b border-gray-200 dark:border-gray-800">
-              <div className="flex items-center gap-2.5 p-3 pb-1">
-                {kotakCari}
-                <button type="button" onClick={() => setShowGroupFilter(true)} aria-label={`Ganti kelompok, sekarang ${kelompok}`} className={`shrink-0 max-w-[30%] h-11 px-3.5 rounded-[11px] flex items-center gap-2 ${GARIS}`}><span className="truncate">{kelompok}</span><CaretDownIcon size={14} weight="bold" className="shrink-0 text-gray-500" /></button>
-                <span className="relative shrink-0">
-                  <select value={urutan} onChange={(e) => setUrutan(e.target.value)} aria-label="Urutkan sesi" className={`h-11 pl-3.5 pr-9 rounded-[11px] appearance-none bg-transparent dark:bg-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-dongker-500 ${GARIS}`}>
-                    {PILIHAN_URUT.map(([v, , l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                  <CaretDownIcon size={14} weight="bold" className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500" />
-                </span>
-                <button type="button" onClick={() => (memilih ? tutup() : mulaiPilih('pilih'))} aria-pressed={memilih} aria-label={memilih ? 'Selesai memilih' : 'Pilih beberapa sesi'} title={memilih ? 'Selesai memilih' : 'Pilih beberapa sesi'} className={`shrink-0 h-11 px-3 min-[1440px]:px-3.5 rounded-[11px] flex items-center gap-2 text-sm ${memilih ? LEMBUT : GARIS}`}>{memilih ? <><CheckIcon size={16} weight="bold" />Selesai</> : <><CheckSquareIcon size={18} /><span className="hidden min-[1440px]:inline">Pilih</span></>}</button>
+            <section aria-label="Daftar sesi" className="mt-4 flex-1 min-h-0 flex flex-col rounded-t-2xl border border-b-0 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+              <div className="shrink-0 border-b border-gray-200 dark:border-gray-800">
+                <div className="flex items-center gap-2.5 p-3 pb-1">
+                  {kotakCari}
+                  <button type="button" onClick={() => setShowGroupFilter(true)} aria-label={`Ganti kelompok, sekarang ${kelompok}`} className={`shrink-0 max-w-[30%] h-11 px-3.5 rounded-[11px] flex items-center gap-2 ${GARIS}`}><span className="truncate">{kelompok}</span><CaretDownIcon size={14} weight="bold" className="shrink-0 text-gray-500" /></button>
+                  <span className="relative shrink-0">
+                    <select value={urutan} onChange={(e) => setUrutan(e.target.value)} aria-label="Urutkan sesi" className={`h-11 pl-3.5 pr-9 rounded-[11px] appearance-none bg-transparent dark:bg-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-dongker-500 ${GARIS}`}>
+                      {PILIHAN_URUT.map(([v, , l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                    <CaretDownIcon size={14} weight="bold" className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500" />
+                  </span>
+                  <button type="button" onClick={() => (memilih ? tutup() : mulaiPilih('pilih'))} aria-pressed={memilih} aria-label={memilih ? 'Selesai memilih' : 'Pilih beberapa sesi'} title={memilih ? 'Selesai memilih' : 'Pilih beberapa sesi'} className={`shrink-0 h-11 px-3 min-[1440px]:px-3.5 rounded-[11px] flex items-center gap-2 text-sm ${memilih ? LEMBUT : GARIS}`}>{memilih ? <><CheckIcon size={16} weight="bold" />Selesai</> : <><CheckSquareIcon size={18} /><span className="hidden min-[1440px]:inline">Pilih</span></>}</button>
+                </div>
+                <div className="flex items-center justify-between gap-3 pl-6 pr-4 text-dongker-600 dark:text-dongker-200">{tabSiks}{memilih && pilihSemua}</div>
               </div>
-              <div className="flex items-center justify-between gap-3 pl-6 pr-4 text-dongker-600 dark:text-dongker-200">{tabSiks}{memilih && pilihSemua}</div>
-            </div>
-            <div ref={gulirRef} className="relative flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col">{kosong || <div>{isiDaftar}{ujung}</div>}</div>
-          </section>
+              <div ref={gulirRef} className="relative flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col">{kosong || <div>{isiDaftar}{ujung}</div>}</div>
+            </section>
+          </div>
         </div>
 
         <aside aria-label={{ cetak: 'Cetak laporan', kelompok: 'Kelompok bulan ini', pilih: 'Sesi dipilih', kirim: 'Sesi dipilih' }[mode] || 'Rincian sesi'} className="w-[348px] min-[1440px]:w-[400px] shrink-0 h-full flex flex-col bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white">
@@ -274,7 +274,8 @@ export default function HistoryTab({
               ), tombolPilihan('h-12 rounded-xl text-[15px]'))
                 : terbuka ? (
                   <div key={terbuka.id} className="flex-1 min-h-0 flex flex-col animate-in fade-in duration-200">
-                    <div className="flex-1 min-h-0 relative overflow-y-auto custom-scrollbar px-7 pt-7 pb-5 space-y-4"><KepalaSesi sesi={terbuka} /><IsiSesi sesi={terbuka} loadPhoto={loadPhoto} /></div>
+                    <KepalaPanel><KepalaSesi sesi={terbuka} /></KepalaPanel>
+                    <div className="flex-1 min-h-0 relative overflow-y-auto custom-scrollbar px-7 py-5"><IsiSesi sesi={terbuka} loadPhoto={loadPhoto} /></div>
                     <div className="shrink-0 px-7 py-4 border-t border-gray-200 dark:border-gray-800">{aksiSesi}</div>
                   </div>
                 ) : <p className="m-auto max-w-[26ch] text-center text-sm font-medium text-gray-600 dark:text-gray-400">Rincian sesi yang dipilih tampil di sini.</p>}

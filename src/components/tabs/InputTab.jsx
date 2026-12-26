@@ -5,6 +5,7 @@ import {
 } from '@phosphor-icons/react';
 import { formatRupiah, calculateTotalAid, workingStatus, ringkasKomponen, namaRapi, alamatRapi, ringkasMateri } from '../../utils/helpers';
 import { useLayarLebar } from '../../hooks/useMedia';
+import BilahKepala from '../ui/BilahKepala';
 import DateBlock from '../ui/DateBlock';
 import DetailSesi from '../ui/DetailSesi';
 import EmptyState from '../ui/EmptyState';
@@ -155,20 +156,22 @@ export default function InputTab({
   if (lebar) {
     return (
       <div className="h-dvh flex animate-in fade-in duration-300">
-        <div className="flex-1 min-w-0 flex flex-col px-6 pt-6">
-          {peringatan && <div className="mb-4">{peringatan}</div>}
-          <div className={`relative flex items-center gap-2.5 ${menuScan ? 'z-[70]' : ''}`}>
-            <div className="flex-1 min-w-0">
-              <button type="button" onClick={() => setShowGroupFilter(true)} aria-label={`Ganti kelompok, sekarang ${selectedGroup}`} className="flex items-center gap-2 max-w-full text-left text-gray-900 dark:text-white">
-                <h1 className="text-[26px] font-extrabold tracking-tight leading-tight truncate">{selectedGroup}</h1>
-                <CaretDownIcon size={20} weight="bold" className="shrink-0 text-gray-500" />
+        <div className="flex-1 min-w-0 flex flex-col">
+          <BilahKepala
+            className={`relative flex ${menuScan ? 'z-[70]' : ''}`}
+            fakta={[[stats.total, 'KPM'], [formatRupiah(stats.totalAid), 'estimasi']]}
+            judul={(
+              <button type="button" onClick={() => setShowGroupFilter(true)} aria-label={`Ganti kelompok, sekarang ${selectedGroup}`} className="min-w-0 max-w-full flex items-center gap-2 text-left">
+                <h1 className="text-[22px] 2xl:text-2xl font-bold tracking-tight leading-tight truncate">{selectedGroup}</h1>
+                <CaretDownIcon size={16} weight="bold" className="shrink-0 text-gray-500" />
               </button>
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-400 truncate mt-0.5">{stats.total} KPM · estimasi bantuan {formatRupiah(stats.totalAid)}</p>
-            </div>
+            )}
+          >
             <button type="button" onClick={() => handleAddKPM()} className="shrink-0 h-11 px-4 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-dongker-600 dark:text-dongker-200 hover:bg-gray-50 dark:hover:bg-gray-800 font-bold text-sm flex items-center gap-1.5 transition active:scale-[0.98]"><PlusIcon size={18} weight="bold" />Tambah KPM</button>
             {pindai}
-          </div>
-          <section aria-label="Daftar KPM" className="mt-5 flex-1 min-h-0 flex flex-col rounded-t-2xl border border-b-0 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+          </BilahKepala>
+          {peringatan && <div className="mx-6 mt-5">{peringatan}</div>}
+          <section aria-label="Daftar KPM" className="mx-6 mt-5 flex-1 min-h-0 flex flex-col rounded-t-2xl border border-b-0 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
             <div className="shrink-0 flex flex-wrap items-center gap-2.5 p-3 border-b border-gray-200 dark:border-gray-800">
               {cari}{stats.total > 0 && <>{saringan}{hadirSemua}</>}
             </div>

@@ -3,6 +3,7 @@ import { PencilSimpleIcon, XIcon, ArchiveIcon } from '@phosphor-icons/react';
 import DateBlock from './DateBlock';
 import CountUp from './CountUp';
 import FotoSesi from './FotoSesi';
+import KepalaPanel from './KepalaPanel';
 import HitungStatus from './HitungStatus';
 import RincianDana from './RincianDana';
 import SesiForm from './SesiForm';
@@ -14,15 +15,15 @@ export default function PanelSesi({ sesi, stats, att, ditandai, ubah, onUbah, on
   const { currentConfig, isCompressing, handlePhotoUpload } = form;
   return (
     <aside aria-label={ubah ? 'Ubah sesi' : 'Sesi pertemuan'} className="w-[348px] shrink-0 h-full flex flex-col bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white">
-      <div className="shrink-0 px-6 pt-5 pb-3 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-extrabold tracking-tight">{ubah ? 'Ubah sesi' : 'Sesi pertemuan'}</h2>
+      <KepalaPanel className="px-6">
+        <h2 className="text-lg font-bold tracking-tight">{ubah ? 'Ubah sesi' : 'Sesi pertemuan'}</h2>
         {ubah
           ? <button type="button" onClick={onSelesai} aria-label="Tutup formulir sesi" className="w-11 h-11 -mr-2.5 rounded-xl flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"><XIcon size={20} /></button>
-          : <button type="button" onClick={onUbah} aria-label="Ubah sesi" className="h-11 px-3 -mr-3 rounded-xl flex items-center gap-1.5 text-sm font-bold text-dongker-600 dark:text-dongker-200 hover:bg-dongker-50 dark:hover:bg-gray-800 transition"><PencilSimpleIcon size={18} />Ubah</button>}
-      </div>
+          : <button type="button" onClick={onUbah} aria-label="Ubah sesi" className="h-11 px-3.5 rounded-xl border border-gray-300 dark:border-gray-700 flex items-center gap-2 text-sm font-bold text-dongker-600 dark:text-dongker-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition"><PencilSimpleIcon size={18} />Ubah</button>}
+      </KepalaPanel>
 
-      <div key={ubah ? 'form' : 'ringkas'} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 pb-5 animate-in fade-in duration-200">
-        {ubah ? <div className="pt-2"><SesiForm {...form} /></div> : (
+      <div key={ubah ? 'form' : 'ringkas'} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 py-5 animate-in fade-in duration-200">
+        {ubah ? <SesiForm {...form} /> : (
           <div className="space-y-5">
             <div className="flex items-center gap-4">
               <DateBlock size="lg" day={sesi.day} label={sesi.hari} />
