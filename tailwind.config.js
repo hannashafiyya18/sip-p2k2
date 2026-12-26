@@ -47,9 +47,11 @@ export default {
         red: alfa,
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-        num: ['"Barlow Condensed"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        sans: ['Geist', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        num: ['"Barlow Condensed"', 'Geist', 'system-ui', 'sans-serif'],
       },
+      // Geist sudah tegas di 600. Angka Barlow Condensed (font-num) tetap 700, lihat index.css.
+      fontWeight: { bold: '600', extrabold: '600' },
     },
   },
   plugins: [

@@ -1680,8 +1680,8 @@ export default function App() {
     user, handleLogin, handleLogout, perluCadangan,
     ketCadangan: umurCad === null ? 'Belum pernah dicadangkan' : `Terakhir ${umurCad} hari lalu`,
   };
-  // Input, Jurnal & Riwayat mengatur kepala dan tata letaknya sendiri (panel kanan di laptop).
-  const kepalaSendiri = ['input', 'jurnal', 'history'].includes(activeTab);
+  // Input, Jurnal, Riwayat & Graduasi mengatur kepala dan tata letaknya sendiri.
+  const kepalaSendiri = ['input', 'jurnal', 'history', 'graduasi'].includes(activeTab);
   const menuHp = <TombolMenu {...propsMenu} onTambahKpm={() => handleAddKPM()} />;
   const peringatanCloud = cloudOffline && (
     <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
@@ -1700,9 +1700,9 @@ export default function App() {
       />
 
       {!kepalaSendiri && <Header menu={menuHp} />}
-      {!kepalaSendiri && peringatanCloud && <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4 -mb-2">{peringatanCloud}</div>}
+      {!kepalaSendiri && peringatanCloud && <div className="px-4 md:px-6 pt-4 -mb-2 md:mb-4">{peringatanCloud}</div>}
 
-      <main className={kepalaSendiri ? '' : 'max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6'}>
+      <main className={kepalaSendiri ? '' : 'px-4 md:px-6 py-6 md:pt-0 space-y-6'}>
         {activeTab === 'input' && (
            <InputTab
               menu={menuHp} peringatan={peringatanCloud} stats={stats} isCompact={isCompact}
@@ -1731,7 +1731,7 @@ export default function App() {
         )}
 
         {activeTab === 'graduasi' && (
-            <GraduasiTab
+            <GraduasiTab menu={menuHp} peringatan={peringatanCloud}
               cardColor={cardColor} textColor={textColor} filteredGraduationData={filteredGraduationData}
               handleCancelGraduation={handleCancelGraduation} handleUpdateGraduationStatus={handleUpdateGraduationStatus}
               generateGraduationLetter={generateGraduationLetter} isGeneratingPDF={isGeneratingPDF}

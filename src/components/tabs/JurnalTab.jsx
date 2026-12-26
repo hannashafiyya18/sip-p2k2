@@ -5,8 +5,10 @@ import {
 import { namaRapi } from '../../utils/helpers';
 import { useLayarLebar } from '../../hooks/useMedia';
 import BarisCatatan from '../ui/BarisCatatan';
+import BilahKepala from '../ui/BilahKepala';
 import DateBlock from '../ui/DateBlock';
 import IsiCatatan from '../ui/IsiCatatan';
+import KepalaPanel from '../ui/KepalaPanel';
 import LembarBawah from '../ui/LembarBawah';
 import PilihKpm from '../ui/PilihKpm';
 
@@ -117,16 +119,12 @@ export default function JurnalTab({
     const mode = kpmDitulis ? 'isi' : memilih ? 'pilih' : 'baca';
     return (
       <div className="h-dvh flex animate-in fade-in duration-300">
-        <div className="flex-1 min-w-0 flex flex-col px-6 pt-6">
-          {peringatan && <div className="mb-4">{peringatan}</div>}
-          <div className="flex items-center gap-2.5">
-            <div className="flex-1 min-w-0">
-              <h1 className="text-[26px] font-extrabold tracking-tight leading-tight text-gray-900 dark:text-white">Jurnal</h1>
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-400 mt-0.5">{filteredJurnalData.length} catatan pendamping</p>
-            </div>
-            <button type="button" onClick={tulis} className="shrink-0 h-11 px-4 rounded-xl bg-dongker-100 hover:bg-dongker-200 text-dongker-600 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-dongker-200 font-bold text-sm flex items-center gap-2 transition active:scale-[0.98]"><PencilSimpleLineIcon size={20} />Tulis catatan</button>
-          </div>
-          <section aria-label="Daftar catatan" className="mt-5 flex-1 min-h-0 flex flex-col rounded-t-2xl border border-b-0 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+        <div className="flex-1 min-w-0 flex flex-col">
+          <BilahKepala judul="Jurnal" fakta={[[filteredJurnalData.length, 'catatan pendamping']]}>
+            <button type="button" onClick={tulis} className={`shrink-0 h-11 px-4 rounded-xl text-sm flex items-center gap-2 ${UTAMA}`}><PencilSimpleLineIcon size={18} />Tulis catatan</button>
+          </BilahKepala>
+          {peringatan && <div className="mx-6 mt-5">{peringatan}</div>}
+          <section aria-label="Daftar catatan" className="mx-6 mt-5 flex-1 min-h-0 flex flex-col rounded-t-2xl border border-b-0 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
             <div className="shrink-0 flex items-center gap-2.5 p-3 border-b border-gray-200 dark:border-gray-800">
               {kotakCari}
               <button type="button" onClick={() => setShowGroupFilter(true)} aria-label={`Ganti kelompok, sekarang ${selectedGroupJurnal}`} className="shrink-0 max-w-[45%] h-11 px-3.5 rounded-[11px] border border-gray-300 dark:border-gray-700 text-sm font-bold text-gray-900 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-2 transition">
@@ -161,11 +159,11 @@ export default function JurnalTab({
         <aside aria-label={mode === 'baca' ? 'Isi catatan' : judulTulis} className="w-[348px] min-[1440px]:w-[400px] shrink-0 h-full flex flex-col bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white">
           {mode !== 'baca' ? (
             <div key={mode} className="flex-1 min-h-0 flex flex-col animate-in fade-in duration-200" onKeyDown={e => { if (e.key === 'Escape') batal(); }}>
-              <div className="shrink-0 px-7 pt-5 pb-3 flex items-center justify-between gap-3">
-                <h2 className="text-lg font-extrabold tracking-tight">{judulTulis}</h2>
+              <KepalaPanel>
+                <h2 className="text-lg font-bold tracking-tight">{judulTulis}</h2>
                 <button type="button" onClick={batal} aria-label="Tutup" className="w-11 h-11 -mr-2.5 rounded-xl flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"><XIcon size={20} /></button>
-              </div>
-              <div className="flex-1 min-h-0 flex flex-col px-7 pb-5">
+              </KepalaPanel>
+              <div className="flex-1 min-h-0 flex flex-col px-7 py-5">
                 {mode === 'isi' ? (
                   <>
                     <h3 className="break-words text-base font-extrabold leading-snug">{namaRapi(kpmDitulis.name)}</h3>
@@ -187,13 +185,17 @@ export default function JurnalTab({
             </div>
           ) : terbuka ? (
             <div key={terbuka.id} className="flex-1 min-h-0 flex flex-col animate-in fade-in duration-200">
-              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-7 pt-7 pb-5">
-                <h2 className="break-words text-xl font-extrabold tracking-tight leading-snug">{namaRapi(terbuka.name)}</h2>
-                <p className="mt-1 mb-5 text-sm font-medium text-gray-600 dark:text-gray-400">{alamat(terbuka)}</p>
+              <KepalaPanel>
+                <div className="min-w-0">
+                  <h2 className="break-words text-xl font-bold tracking-tight leading-snug">{namaRapi(terbuka.name)}</h2>
+                  <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">{alamat(terbuka)}</p>
+                </div>
+              </KepalaPanel>
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-7 py-5">
                 <IsiCatatan item={terbuka} />
               </div>
               <div className="shrink-0 px-7 pt-5 pb-4 border-t border-gray-200 dark:border-gray-800">
-                <button type="button" onClick={() => isi(terbuka)} className={`w-full h-12 rounded-xl text-[15px] flex items-center justify-center gap-2 ${UTAMA}`}><PencilSimpleIcon size={20} />Ubah catatan</button>
+                <button type="button" onClick={() => isi(terbuka)} className="w-full h-12 rounded-xl border border-gray-300 dark:border-gray-700 text-[15px] font-bold text-dongker-600 dark:text-dongker-200 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center justify-center gap-2 transition active:scale-[0.98]"><PencilSimpleIcon size={20} />Ubah catatan</button>
                 <button type="button" onClick={() => hapus(terbuka)} className={`mt-1.5 w-full h-11 rounded-xl ${HAPUS}`}><TrashIcon size={20} />Hapus catatan</button>
               </div>
             </div>
