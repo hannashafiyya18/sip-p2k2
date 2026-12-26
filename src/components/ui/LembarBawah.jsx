@@ -11,9 +11,10 @@ const areaTerlihat = () => {
 /**
  * Lembar yang naik dari bawah layar (HP). Lapisannya di atas navigasi bawah (z-50) tetapi di
  * bawah semua modal (z-60 ke atas), supaya konfirmasi & peringatan tidak pernah tertutup.
+ * `kepala`: pengganti teks judul di layar (judul tetap dipakai pembaca layar).
  * `penuh`: untuk menulis — setinggi area di atas papan ketik, dengan tombol `awal` & `aksi` di kepala.
  */
-export default function LembarBawah({ judul, awal, aksi, kaki, penuh = false, onTutup, children }) {
+export default function LembarBawah({ judul, kepala, awal, aksi, kaki, penuh = false, onTutup, children }) {
   const [area, setArea] = useState(areaTerlihat);
   useEffect(() => {
     const v = window.visualViewport;
@@ -61,7 +62,7 @@ export default function LembarBawah({ judul, awal, aksi, kaki, penuh = false, on
         </button>
         <div className="shrink-0 px-5 pb-2 min-h-[44px] flex items-center justify-between gap-3">
           {awal && <div className="flex-1 flex justify-start">{awal}</div>}
-          <h2 className={`font-extrabold min-w-0 ${awal ? 'text-base' : 'text-xl tracking-tight leading-snug'}`}>{judul}</h2>
+          {kepala || <h2 className={`font-extrabold min-w-0 ${awal ? 'text-base' : 'text-xl tracking-tight leading-snug'}`}>{judul}</h2>}
           {awal ? <div className="flex-1 flex justify-end">{aksi}</div> : aksi}
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-6">{children}</div>

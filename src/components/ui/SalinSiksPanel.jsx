@@ -214,7 +214,7 @@ export default function SalinSiksPanel({ sesi, ekspor, sudahSiks, namaBerkas, me
                     <div className="text-[11px] font-mono text-gray-400">NIK {nikSamar(p.nik)}</div>
                   </div>
                   <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full ${KELAS_HADIR[p.kehadiran] || ''}`}>{p.kehadiran}</span>
-                  <TombolSalin {...st} kunci={`nama-${i}`} teks={p.nama} label="Nama" />
+                  <TombolSalin {...st} kunci={kunci} teks={p.nama} label="Nama" />
                 </div>
               );
             })}

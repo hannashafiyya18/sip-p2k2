@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { RobotIcon } from '@phosphor-icons/react';
 import { Loader2, X, Link2, Unlink, RefreshCw, Power } from 'lucide-react';
 import { useJembatanSiks } from '../../hooks/useJembatanSiks';
 import { normalKode } from '../../services/jembatanSiks';
 
 // Tampilan per status: warna lampu + teks singkat.
 const TAMPIL = {
-  memeriksa:   { lampu: 'bg-gray-300 animate-pulse', teks: 'Memeriksa…',       kelas: 'bg-gray-50 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700' },
-  tersambung:  { lampu: 'bg-emerald-500',            teks: 'Jembatan SIKS',    kelas: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-900' },
-  'perlu-kode':{ lampu: 'bg-amber-500',              teks: 'Pasangkan Jembatan', kelas: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-900' },
-  'kode-salah':{ lampu: 'bg-amber-500',              teks: 'Kode Jembatan Salah', kelas: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-900' },
-  mati:        { lampu: 'bg-red-500',                teks: 'Jembatan Mati',    kelas: 'bg-red-50 text-red-600 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-900' },
+  memeriksa:   { lampu: 'bg-gray-300 animate-pulse', teks: 'Memeriksa…' },
+  tersambung:  { lampu: 'bg-emerald-500',            teks: 'Jembatan SIKS' },
+  'perlu-kode':{ lampu: 'bg-amber-500',              teks: 'Pasangkan Jembatan' },
+  'kode-salah':{ lampu: 'bg-amber-500',              teks: 'Kode Jembatan Salah' },
+  mati:        { lampu: 'bg-red-500',                teks: 'Jembatan Mati' },
 };
 
 const PENJELASAN = {
@@ -25,9 +27,9 @@ const PENJELASAN = {
  * Hanya tampil di layar lebar: jembatan memang hanya ada di laptop pendamping.
  * Bila ada antrean bot berjalan, lampu berubah jadi "Antrean berjalan" dan
  * klik langsung membuka panel pemantau (onBukaAntrean).
- * varian="kepala": gaya tombol untuk PageHead berlatar dongker (Kalender Kerja).
+ * Tampil sebagai satu butir di menu titik tiga halaman Riwayat.
  */
-export default function JembatanStatus({ onBukaAntrean, varian }) {
+export default function JembatanStatus({ onBukaAntrean }) {
   const { status, info, kode, periksa, pasangkan, lepaskan } = useJembatanSiks();
   const [buka, setBuka] = useState(false);
   const [masukan, setMasukan] = useState('');
@@ -35,10 +37,7 @@ export default function JembatanStatus({ onBukaAntrean, varian }) {
   const [galat, setGalat] = useState('');
   const t = TAMPIL[status] || TAMPIL.mati;
   const antreanJalan = status === 'tersambung' && info?.antrean?.status === 'berjalan' && onBukaAntrean;
-  const kepala = varian === 'kepala';
-  const kelasPil = kepala
-    ? 'hidden sm:inline-flex items-center gap-2 h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[13px] font-bold transition active:scale-95'
-    : null;
+  const bukaDialog = () => { setBuka(true); setGalat(''); };
 
   const kirimKode = async (e) => {
     e.preventDefault();
@@ -72,27 +71,16 @@ export default function JembatanStatus({ onBukaAntrean, varian }) {
 
   return (
     <>
-      {antreanJalan ? (
-        <button
-          onClick={onBukaAntrean}
-          title="Bot SIKS sedang berjalan - buka panel pemantau"
-          className={kelasPil || 'hidden sm:inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full border active:scale-[0.97] transition bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-300 dark:border-blue-900'}
-        >
-          <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" aria-hidden="true" />
-          Antrean berjalan
-        </button>
-      ) : (
-        <button
-          onClick={() => { setBuka(true); setGalat(''); }}
-          title="Status Jembatan SIKS (penghubung ke bot SIKS-NG di laptop ini)"
-          className={kelasPil || `hidden sm:inline-flex items-center gap-1.5 text-[10px] font-extrabold px-2.5 py-1.5 rounded-full border active:scale-[0.97] transition ${t.kelas}`}
-        >
-          <span className={`w-2 h-2 rounded-full ${t.lampu}`} aria-hidden="true" />
-          {t.teks}
-        </button>
-      )}
+      <button type="button" onClick={antreanJalan ? onBukaAntrean : bukaDialog} className="w-full min-h-[56px] px-4 py-2 flex items-center gap-3.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors focus-visible:-outline-offset-2">
+        <RobotIcon size={22} className="shrink-0" />
+        <span className="min-w-0">
+          <span className="block text-sm font-bold">Antrean bot</span>
+          <span className="flex items-center gap-1.5 text-[13px] font-medium text-gray-600 dark:text-gray-400"><span className={`w-2 h-2 rounded-full ${antreanJalan ? 'bg-blue-500 animate-pulse' : t.lampu}`} aria-hidden="true" />{antreanJalan ? 'Antrean berjalan' : t.teks}</span>
+        </span>
+      </button>
 
-      {buka && (
+      {/* Dipasang di <body>: menu yang memuatnya punya lapisan sendiri di bawah sidebar. */}
+      {buka && createPortal((
         <div className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setBuka(false)}>
           <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-5 sm:p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="judul-jembatan" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 mb-3">
@@ -171,7 +159,7 @@ export default function JembatanStatus({ onBukaAntrean, varian }) {
             </div>
           </div>
         </div>
-      )}
+      ), document.body)}
     </>
   );
 }
