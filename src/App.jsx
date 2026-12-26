@@ -13,13 +13,14 @@ import { collection, query, onSnapshot, doc, setDoc, deleteDoc, writeBatch } fro
 
 // --- IMPORT CONSTANTS, HELPERS, & PDF ---
 import { AID_VALUES, PKH_MODULES, INITIAL_DATA, DEFAULT_CONFIG, STORAGE_KEY_DATA, STORAGE_KEY_CONFIG, STORAGE_KEY_HISTORY, STORAGE_KEY_VIEW_SETTINGS, STORAGE_KEY_AUTO_ASSESS, STORAGE_KEY_LOGO_KIRI, STORAGE_KEY_LOGO_KANAN, ATTENDANCE_HADIR, ATTENDANCE_SAKIT, ATTENDANCE_ALFA, SIKS_MATERI } from './utils/constants';
-import { calculateTotalAid, sanitizeForFirestore, compressImage, safeSetItem, stripHeavyHistoryFields, deriveUnderstanding, findDuplicateKpm, workingStatus, archivedStatus, withAttendance, countAttendance, isAttendanceStatus } from './utils/helpers';
+import { calculateTotalAid, sanitizeForFirestore, compressImage, safeSetItem, stripHeavyHistoryFields, deriveUnderstanding, findDuplicateKpm, workingStatus, archivedStatus, withAttendance, countAttendance, isAttendanceStatus, namaRapi } from './utils/helpers';
 import { exportGraduationLetter, exportSemesterPDF, exportLaporanBulananPDF, exportAbsensiPDF, exportPemantauanSesiPDF } from './utils/pdfGenerator';
 import { muatFotoSesi, muatBanyakFotoSesi, ingatFotoSesi, lupakanFotoSesi } from './utils/historyMedia';
 import { buildRekapKecamatan, rekapRowValues, downloadRekapXLSX } from './utils/rekapGenerator';
 
 // --- IMPORT KOMPONEN UI ---
 import Header from './components/layout/Header';
+import TombolMenu from './components/layout/TombolMenu';
 import BottomNav from './components/layout/BottomNav';
 import InputTab from './components/tabs/InputTab';
 import JurnalTab from './components/tabs/JurnalTab';
@@ -41,17 +42,6 @@ import { kompresFotoKegiatan } from './utils/geotagFoto';
 import { jalankanPemulihan, periksaBerkasCadangan, bacaCadanganTerakhir, catatCadanganTerakhir, umurCadangan, BATAS_HARI_CADANGAN } from './utils/cadangan';
 import EditRiwayatDialog from './components/ui/EditRiwayatDialog';
 import KpmFormDialog from './components/ui/KpmFormDialog';
-
-// --- KOMPONEN BANTUAN UI ---
-const renderComponentBadges = (comps, isCompact) => {
-    if (!comps) return null;
-    // Komponen tampil netral: warna di app ini hanya untuk status kehadiran.
-    const order = [['sd', 'SD'], ['smp', 'SMP'], ['sma', 'SMA'], ['hamil', 'Bumil'], ['balita', 'Balita'], ['disabilitas', 'Disabilitas'], ['lansia', 'Lansia']];
-    const badges = order.filter(([k]) => comps[k]).map(([k, l]) => `${comps[k]} ${l}`);
-    if (badges.length === 0) return null;
-    const sizeClass = isCompact ? 'text-xs px-1.5 py-px' : 'text-xs px-2 py-0.5';
-    return badges.map((b, i) => <span key={i} className={`${sizeClass} rounded-md bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 font-semibold`}>{b}</span>);
-};
 
 // --- MAIN COMPONENT ---
 export default function App() {
@@ -87,7 +77,6 @@ export default function App() {
   const [isScanningAbsen, setIsScanningAbsen] = useState(false);
   const [scanReview, setScanReview] = useState(null); // { groupName, rows, unmatchedNames } hasil scan lembar absen, menunggu konfirmasi
   const [autoAssess, setAutoAssess] = useState(() => { try { return localStorage.getItem(STORAGE_KEY_AUTO_ASSESS) !== 'false'; } catch { return true; } });
-  const [currentSlide, setCurrentSlide] = useState(0);
   
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState(null);
   const [semesterYear, setSemesterYear] = useState(new Date().getFullYear());
@@ -125,8 +114,7 @@ export default function App() {
   const [isInstallable, setIsInstallable] = useState(false);
 
   // REFS
-  const mobileLoadMoreRef = useRef(null);
-  const scrollContainerRef = useRef(null); 
+  const [loadMoreEl, setLoadMoreEl] = useState(null); // penanda "muat lagi" di ujung daftar Input
   const prevSelectedGroupRef = useRef(selectedGroup);
   const quotaWarnedRef = useRef(false);
   const toastTimerRef = useRef(null);
@@ -134,6 +122,7 @@ export default function App() {
   // MODALS
   const [toast, setToast] = useState({ show: false, message: '', variant: 'success' });
   const [modal, setModal] = useState({ isOpen: false, type: 'alert', title: '', message: '', onConfirm: null });
+  const [kerjaJurnal, setKerjaJurnal] = useState(null); // catatan yang sedang ditulis di Jurnal; tetap ada saat pindah halaman
   const [noteModal, setNoteModal] = useState({ isOpen: false, kpmId: null, kpmName: '', text: '' });
   const [editModal, setEditModal] = useState({ isOpen: false, data: null });
   // Export SIKS-NG (per sesi riwayat) & impor hasil bot p2k2-siks
@@ -352,8 +341,8 @@ export default function App() {
 
   useEffect(() => {
     const observer = new IntersectionObserver((entries) => { if (entries.some(e => e.isIntersecting) && visibleCount < filteredData.length) setVisibleCount(p => Math.min(p + 50, filteredData.length)); }, { threshold: 0.1 });
-    if (mobileLoadMoreRef.current) observer.observe(mobileLoadMoreRef.current); return () => observer.disconnect();
-  }, [filteredData.length, visibleCount]);
+    if (loadMoreEl) observer.observe(loadMoreEl); return () => observer.disconnect();
+  }, [filteredData.length, visibleCount, loadMoreEl]);
 
   // UI ACTIONS
   // `action` opsional: { label, onClick } — mis. tombol "Batalkan" (toast bertahan 10 detik).
@@ -374,7 +363,8 @@ export default function App() {
   // DATA ACTIONS
   const updateKpmItem = async (updatedItem) => {
     const cleanItem = sanitizeForFirestore(updatedItem);
-    const prevItem = data.find(item => item.id === cleanItem.id) || null;
+    // dataRef: aksi "Batalkan" dipanggil belakangan, saat `data` di closure ini sudah usang.
+    const prevItem = dataRef.current.find(item => item.id === cleanItem.id) || null;
     setData(prev => prev.some(item => item.id === cleanItem.id) ? prev.map(item => item.id === cleanItem.id ? cleanItem : item) : [cleanItem, ...prev]);
     if (user && db) {
       try {
@@ -408,7 +398,23 @@ export default function App() {
   // Nilai pemahaman saat kehadiran di-set massal: hormati koreksi manual, lalu aturan otomatis (jika aktif), lalu default lama
   const massUnderstanding = (item, presence) => item.understandingManual === true ? item.understanding : (autoAssess ? deriveUnderstanding(item, presence) : (presence ? "Baik" : "-"));
   const saveNote = () => { const item = data.find(i => i.id === noteModal.kpmId); if (item) { updateKpmItem({ ...item, note: noteModal.text, noteUpdatedAt: Date.now() }); showToast("Catatan disimpan"); } closeNoteModal(); };
-  const deleteNote = (item) => updateKpmItem({ ...item, note: "", noteUpdatedAt: null });
+  // Simpan dari halaman Jurnal. Bila cloud menolak, tulisan dibuka lagi supaya tidak perlu diketik ulang.
+  const simpanCatatanJurnal = async (draf) => {
+    const item = dataRef.current.find(i => i.id === draf.id);
+    if (!item) return;
+    showToast("Catatan disimpan");
+    const tersimpan = await updateKpmItem({ ...item, note: draf.teks.trim(), noteUpdatedAt: Date.now() });
+    if (!tersimpan) setKerjaJurnal(kini => kini || draf);
+  };
+  const deleteNote = (item) => {
+    const { id, note, noteUpdatedAt = null } = item;
+    showToast(`Catatan ${namaRapi(item.name)} dihapus`, 'success', { label: 'Batalkan', onClick: () => {
+      const kini = dataRef.current.find(i => i.id === id);
+      // Hanya catatannya yang dikembalikan; perubahan lain pada KPM ini (mis. kehadiran) tetap.
+      if (kini && !kini.note?.trim()) updateKpmItem({ ...kini, note, noteUpdatedAt });
+    } });
+    updateKpmItem({ ...item, note: "", noteUpdatedAt: null });
+  };
   // Formulir Tambah/Ubah KPM sudah selesai menyimpan (pemeriksaan isian ada di KpmFormDialog).
   const selesaiFormKpm = (nama, jumlah) => {
     const baru = editModal.isNew;
@@ -1369,7 +1375,6 @@ export default function App() {
     doGoogleLogin();
   };
   const handleLogout = async () => { if (user) await signOut(auth); setUser(null); };
-  const handleScroll = () => { if (scrollContainerRef.current) { const scrollLeft = scrollContainerRef.current.scrollLeft; const width = scrollContainerRef.current.offsetWidth; const index = Math.round(scrollLeft / width); setCurrentSlide(index); } };
 
   if (loadingAuth) return <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900"><Loader2 className="animate-spin text-blue-600" size={32} /></div>;
 
@@ -1377,12 +1382,7 @@ export default function App() {
   const bgColor = 'bg-gray-50 dark:bg-gray-950';
   const cardColor = 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800';
   const textColor = 'text-gray-900 dark:text-gray-50';
-  const subText = 'text-gray-500 dark:text-gray-400';
   const isCompact = viewSettings.density === 'compact';
-  const cardPadding = isCompact ? 'p-2' : 'p-4';
-  const cardGap = isCompact ? 'gap-2' : 'gap-4';
-  const textSizeBase = isCompact ? 'text-sm' : 'text-base';
-  const textSizeSub = isCompact ? 'text-xs' : 'text-xs';
 
   // Modal & toast dipakai di layar utama maupun layar penyelamatan sesi Tamu.
   const toastNode = toast.show && (() => {
@@ -1668,61 +1668,60 @@ export default function App() {
   const umurCad = umurCadangan(cadanganTerakhir);
   const perluCadangan = (data.length > 0 || history.length > 0) && (umurCad === null || umurCad >= BATAS_HARI_CADANGAN);
 
+  // Dipakai menu di kartu Pendamping (laptop) dan menu titik tiga (HP).
+  const propsMenu = {
+    showViewMenu, setShowViewMenu, viewSettings, setViewSettings, isInstallable, handleInstallClick,
+    onOpenImport: () => setImportWizardOpen(true), setShowReportConfig, setIsConfigOpen, setActiveTab,
+    user, handleLogin, handleLogout, perluCadangan,
+    ketCadangan: umurCad === null ? 'Belum pernah dicadangkan' : `Terakhir ${umurCad} hari lalu`,
+  };
+  // Input & Jurnal mengatur kepala dan tata letaknya sendiri (panel kanan di laptop).
+  const kepalaSendiri = activeTab === 'input' || activeTab === 'jurnal';
+  const menuHp = <TombolMenu {...propsMenu} onTambahKpm={() => handleAddKPM()} />;
+  const peringatanCloud = cloudOffline && (
+    <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
+      <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+      <span>Koneksi ke cloud terputus — daftar yang tampil adalah cadangan lokal. Perubahan belum tentu tersimpan sampai koneksi pulih.</span>
+    </div>
+  );
+
   return (
-    <div className={`min-h-screen font-sans ${themeClass} ${bgColor} text-sm transition-colors duration-300 pb-24 md:pb-6 md:pl-[248px]`}>
+    <div className={`min-h-screen font-sans ${themeClass} ${bgColor} text-sm transition-colors duration-300 pb-24 md:pb-6 md:pl-[248px] ${kepalaSendiri ? 'xl:pb-0' : ''}`}>
 
       <SideRail
-        activeTab={activeTab} setActiveTab={setActiveTab}
+        activeTab={activeTab}
         counts={{ input: data.length, jurnal: data.filter(d => d.note && d.note.trim() !== '').length, history: history.length, graduasi: filteredGraduationData.length }}
-        onOpenImport={() => setImportWizardOpen(true)} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
-        showViewMenu={showViewMenu} setShowViewMenu={setShowViewMenu} viewSettings={viewSettings} setViewSettings={setViewSettings}
-        isInstallable={isInstallable} handleInstallClick={handleInstallClick}
-        user={user} handleLogin={handleLogin} handleLogout={handleLogout} cloudOffline={cloudOffline} perluCadangan={perluCadangan}
+        cloudOffline={cloudOffline} {...propsMenu}
       />
 
-      <Header 
-        activeTab={activeTab} setActiveTab={setActiveTab} isInstallable={isInstallable}
-        handleInstallClick={handleInstallClick} onOpenImport={() => setImportWizardOpen(true)}
-        showViewMenu={showViewMenu} setShowViewMenu={setShowViewMenu} viewSettings={viewSettings}
-        setViewSettings={setViewSettings} setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen}
-        user={user} handleLogin={handleLogin} handleLogout={handleLogout} perluCadangan={perluCadangan}
-      />
+      {!kepalaSendiri && <Header menu={menuHp} />}
+      {!kepalaSendiri && peringatanCloud && <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4 -mb-2">{peringatanCloud}</div>}
 
-      {cloudOffline && (
-        <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4 -mb-2">
-          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
-            <AlertTriangle size={15} className="shrink-0 mt-0.5" />
-            <span>Koneksi ke cloud terputus — daftar yang tampil adalah cadangan lokal. Perubahan belum tentu tersimpan sampai koneksi pulih.</span>
-          </div>
-        </div>
-      )}
-
-      <main className="max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6">
+      <main className={kepalaSendiri ? '' : 'max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6'}>
         {activeTab === 'input' && (
            <InputTab
-              scrollContainerRef={scrollContainerRef} handleScroll={handleScroll} cardColor={cardColor} subText={subText} stats={stats}
-              currentSlide={currentSlide} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setShowGroupFilter={setShowGroupFilter}
-              selectedGroup={selectedGroup} textColor={textColor}
+              menu={menuHp} peringatan={peringatanCloud} stats={stats} isCompact={isCompact}
+              searchTerm={searchTerm} setSearchTerm={setSearchTerm} setShowGroupFilter={setShowGroupFilter} selectedGroup={selectedGroup}
               handleAddKPM={handleAddKPM} handleMarkAllPresent={handleMarkAllPresent} handleArchiveSession={handleArchiveSession}
-              showReportConfig={showReportConfig} isConfigOpen={isConfigOpen}
-              setIsConfigOpen={setIsConfigOpen} currentConfig={currentConfig} handleConfigChange={handleConfigChange} handlePendampingChange={handlePendampingChange}
+              showReportConfig={showReportConfig} setShowReportConfig={setShowReportConfig} isConfigOpen={isConfigOpen} setIsConfigOpen={setIsConfigOpen}
+              currentConfig={currentConfig} handleConfigChange={handleConfigChange} handlePendampingChange={handlePendampingChange}
               selectedModule={selectedModule} setSelectedModule={setSelectedModule} isCompressing={isCompressing}
               handlePhotoUpload={handlePhotoUpload} handleLogoKiriUpload={handleLogoKiriUpload} handleLogoKananUpload={handleLogoKananUpload}
-              generateAbsensiPDF={generateAbsensiPDF} isGeneratingPDF={isGeneratingPDF} paginatedData={paginatedData} cardPadding={cardPadding}
-              isCompact={isCompact} cardGap={cardGap} handleAttendanceChange={handleAttendanceChange} expandedId={expandedId} setExpandedId={setExpandedId}
-              textSizeBase={textSizeBase} textSizeSub={textSizeSub} renderComponentBadges={renderComponentBadges} handleUnderstandingChange={handleUnderstandingChange}
+              generateAbsensiPDF={generateAbsensiPDF} isGeneratingPDF={isGeneratingPDF} autoAssess={autoAssess} setAutoAssess={setAutoAssess}
+              paginatedData={paginatedData} filteredData={filteredData} visibleCount={visibleCount} loadMoreRef={setLoadMoreEl}
+              expandedId={expandedId} setExpandedId={setExpandedId}
+              handleAttendanceChange={handleAttendanceChange} handleUnderstandingChange={handleUnderstandingChange}
               openNoteModal={openNoteModal} openEditModal={openEditModal} handleProposeGraduation={handleProposeGraduation}
-              handleDeleteKPM={handleDeleteKPM} visibleCount={visibleCount} filteredData={filteredData} mobileLoadMoreRef={mobileLoadMoreRef}
-              handleScanAbsen={handleScanAbsen} isScanningAbsen={isScanningAbsen} autoAssess={autoAssess} setAutoAssess={setAutoAssess}
-              setShowReportConfig={setShowReportConfig}
+              handleDeleteKPM={handleDeleteKPM} handleScanAbsen={handleScanAbsen} isScanningAbsen={isScanningAbsen}
            />
         )}
 
         {activeTab === 'jurnal' && (
            <JurnalTab
-              cardColor={cardColor} textColor={textColor} selectedGroupJurnal={selectedGroupJurnal}
-              setShowGroupFilter={setShowGroupFilter} filteredJurnalData={filteredJurnalData}
-              openNoteModal={openNoteModal} deleteNote={deleteNote}
+              menu={menuHp} peringatan={peringatanCloud} isCompact={isCompact} data={data} filteredJurnalData={filteredJurnalData}
+              selectedGroupJurnal={selectedGroupJurnal} setSelectedGroupJurnal={setSelectedGroupJurnal} setShowGroupFilter={setShowGroupFilter}
+              kerja={kerjaJurnal} setKerja={setKerjaJurnal} simpanCatatan={simpanCatatanJurnal} deleteNote={deleteNote}
+              showConfirm={showConfirm} closeModal={closeModal}
            />
         )}
 

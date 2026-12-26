@@ -1,28 +1,21 @@
 import React from 'react';
-import { Users, NotebookPen, CalendarDays, GraduationCap } from 'lucide-react';
+import { NAV_ITEMS } from './navItems';
 
 // Satu warna aktif (dongker) untuk semua tab — warna tidak lagi membedakan tab.
-const NAV_ITEMS = [
-  { id: 'input', label: 'Input', Icon: Users },
-  { id: 'jurnal', label: 'Jurnal', Icon: NotebookPen },
-  { id: 'history', label: 'Riwayat', Icon: CalendarDays },
-  { id: 'graduasi', label: 'Graduasi', Icon: GraduationCap },
-];
-
+// Tinggi isinya (58px) dipakai juga oleh kelas `.atas-nav` di index.css.
 export default function BottomNav({ activeTab, setActiveTab }) {
   return (
-    <nav aria-label="Navigasi utama" className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 pb-safe z-50 md:hidden">
-      <div className="flex items-stretch px-2 pt-2">
-        {/* eslint-disable-next-line no-unused-vars -- Icon dipakai sebagai komponen JSX di bawah */}
-        {NAV_ITEMS.map(({ id, label, Icon }) => {
-          const isActive = activeTab === id;
+    <nav aria-label="Navigasi utama" className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-900 pb-safe z-50 md:hidden">
+      <div className="flex items-stretch px-2 pt-2 h-[58px] border-t border-gray-200 dark:border-gray-800">
+        {NAV_ITEMS.map((item) => {
+          const isActive = activeTab === item.id;
           return (
-            <button key={id} onClick={() => setActiveTab(id)} aria-current={isActive ? 'page' : undefined}
-              className="flex-1 flex flex-col items-center gap-1 py-1 active:scale-95 transition-transform">
-              <span className={`w-[60px] h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${isActive ? 'bg-dongker-50 text-dongker-600 dark:bg-dongker-900 dark:text-dongker-300' : 'text-gray-500 dark:text-gray-400'}`}>
-                <Icon size={22} strokeWidth={isActive ? 2.4 : 2} />
+            <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} aria-current={isActive ? 'page' : undefined}
+              className="flex-1 flex flex-col items-center gap-1 active:scale-95 transition-transform">
+              <span className={`w-11 h-[30px] rounded-lg flex items-center justify-center transition-colors duration-200 ${isActive ? 'bg-dongker-600 text-white dark:bg-dongker-300 dark:text-dongker-950' : 'text-gray-600 dark:text-gray-400'}`}>
+                <item.Icon size={22} weight={isActive ? 'fill' : 'regular'} />
               </span>
-              <span className={`text-xs leading-none ${isActive ? 'font-bold text-dongker-600 dark:text-dongker-300' : 'font-semibold text-gray-500 dark:text-gray-400'}`}>{label}</span>
+              <span className={`text-xs leading-none ${isActive ? 'font-bold text-dongker-600 dark:text-dongker-300' : 'font-semibold text-gray-600 dark:text-gray-400'}`}>{item.label}</span>
             </button>
           );
         })}

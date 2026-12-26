@@ -1,53 +1,70 @@
 import React from 'react';
 import {
-  Search,
-  ChevronDown, Plus, Archive, Settings,
-  Camera, Upload, Loader2, Eye, Download, X, Check, Thermometer,
-  Users,
-  Calendar, Clock, MapPin, BookOpen, User, Image as ImageIcon, Sparkles, Pencil, CheckCheck, CircleDashed
-} from 'lucide-react';
-import { PKH_MODULES } from '../../utils/constants';
-import { formatRupiah, workingStatus } from '../../utils/helpers';
+  MagnifyingGlassIcon, XIcon, CaretDownIcon, CaretRightIcon, ChecksIcon, CheckIcon, PlusIcon,
+  PencilSimpleIcon, CircleNotchIcon, UsersThreeIcon, FileArrowUpIcon,
+} from '@phosphor-icons/react';
+import { formatRupiah, calculateTotalAid, workingStatus, ringkasKomponen, namaRapi, ringkasMateri } from '../../utils/helpers';
+import { useLayarLebar } from '../../hooks/useMedia';
 import DateBlock from '../ui/DateBlock';
-import PageHead from '../ui/PageHead';
-import TandaGeotag from '../ui/TandaGeotag';
+import DetailSesi from '../ui/DetailSesi';
 import EmptyState from '../ui/EmptyState';
-import CountUp from '../ui/CountUp';
-import KpmCard from '../ui/KpmCard';
+import KpmRow from '../ui/KpmRow';
+import LembarBawah from '../ui/LembarBawah';
+import PanelSesi from '../ui/PanelSesi';
+import RincianKpm from '../ui/RincianKpm';
+import SaringKehadiran from '../ui/SaringKehadiran';
 import ScanAbsenButton from '../ui/ScanAbsenButton';
-import { useReveal } from '../../hooks/useReveal';
+import SesiForm from '../ui/SesiForm';
 
+// Lama baris yang tak lagi cocok dengan saringan ditahan: jeda 380ms + menutup 300ms (KpmRow).
+const LAMA_KELUAR = 680;
+const TOMBOL_UTAMA = 'bg-dongker-600 hover:bg-dongker-700 text-white dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 font-bold text-[15px] transition active:scale-[0.98]';
+
+// Lembar absen. Laptop (xl ke atas): daftar + panel sesi di kanan. HP & tablet: satu daftar
+// penuh; detail sesi, formulir, dan rincian KPM dibuka sebagai lembar bawah.
 export default function InputTab({
-  cardColor, subText, stats,
-  searchTerm, setSearchTerm, setShowGroupFilter, selectedGroup, textColor,
-  handleAddKPM, handleMarkAllPresent,
-  handleArchiveSession,
-  showReportConfig, isConfigOpen,
-  setIsConfigOpen, currentConfig, handleConfigChange, handlePendampingChange, selectedModule,
-  setSelectedModule, isCompressing, handlePhotoUpload, handleLogoKiriUpload,
-  handleLogoKananUpload, generateAbsensiPDF, isGeneratingPDF, paginatedData,
-  cardPadding, isCompact, cardGap, handleAttendanceChange, expandedId, setExpandedId,
-  textSizeBase, textSizeSub, renderComponentBadges, handleUnderstandingChange,
-  openNoteModal, openEditModal, handleProposeGraduation, handleDeleteKPM,
-  visibleCount, filteredData, mobileLoadMoreRef,
-  handleScanAbsen, isScanningAbsen, autoAssess, setAutoAssess, setShowReportConfig
+  menu, peringatan, stats, isCompact,
+  searchTerm, setSearchTerm, setShowGroupFilter, selectedGroup,
+  handleAddKPM, handleMarkAllPresent, handleArchiveSession,
+  showReportConfig, setShowReportConfig, isConfigOpen, setIsConfigOpen,
+  currentConfig, handleConfigChange, handlePendampingChange, selectedModule, setSelectedModule,
+  isCompressing, handlePhotoUpload, handleLogoKiriUpload, handleLogoKananUpload,
+  generateAbsensiPDF, isGeneratingPDF, autoAssess, setAutoAssess,
+  paginatedData, filteredData, visibleCount, loadMoreRef, expandedId, setExpandedId,
+  handleAttendanceChange, handleUnderstandingChange, openNoteModal, openEditModal,
+  handleProposeGraduation, handleDeleteKPM, handleScanAbsen, isScanningAbsen,
 }) {
-  const listRef = useReveal({ deps: [selectedGroup], stagger: 0.04, y: 14, max: 12 });
-  const [identityOpen, setIdentityOpen] = React.useState(false);
+  const lebar = useLayarLebar();
   const [menuScan, setMenuScan] = React.useState(false);
-  // Panel kehadiran (Hadir/Sakit/Alfa) kartu KPM: hanya SATU kartu terbuka pada
-  // satu waktu, supaya daftar tetap rapi walau KPM-nya banyak.
-  const [attendMenuId, setAttendMenuId] = React.useState(null);
-  // Kemajuan penandaan kehadiran sesi ini — dipakai bilah "X/Y ditandai".
+  const [detailTerbuka, setDetailTerbuka] = React.useState(false);
   const att = stats?.attendance || { hadir: 0, sakit: 0, alfa: 0, belum: 0 };
   const ditandai = att.hadir + att.sakit + att.alfa;
-  const pctDitandai = stats?.total > 0 ? Math.round((ditandai / stats.total) * 100) : 0;
+
   // Saring daftar: semua / belum / sudah ditandai. Urutan asli dipertahankan supaya
-  // kartu tidak "melompat" di bawah jari saat menandai cepat di mode Semua.
+  // baris tidak "melompat" di bawah jari saat menandai cepat di mode Semua.
   const [saring, setSaring] = React.useState('semua');
-  const daftarTampil = saring === 'semua' ? paginatedData
-    : paginatedData.filter(i => (saring === 'belum') === !workingStatus(i));
-  const openSesi = () => { setShowReportConfig(true); setIsConfigOpen(true); };
+  const cocok = (status) => saring === 'semua' || (saring === 'belum') === !status;
+  // Baris yang baru ditandai lalu tak cocok dengan saringan ditahan sejenak agar tandanya terlihat.
+  const [ditahan, setDitahan] = React.useState(() => new Set());
+  const pewaktu = React.useRef(new Map());
+  React.useEffect(() => {
+    const p = pewaktu.current;
+    return () => p.forEach(clearTimeout);
+  }, []);
+  const tandai = (item, status) => {
+    if (saring !== 'semua') {
+      clearTimeout(pewaktu.current.get(item.id));
+      setDitahan(s => new Set(s).add(item.id));
+      pewaktu.current.set(item.id, setTimeout(() => {
+        pewaktu.current.delete(item.id);
+        setDitahan(s => { const n = new Set(s); n.delete(item.id); return n; });
+      }, LAMA_KELUAR));
+    }
+    handleAttendanceChange(item, status);
+  };
+  const daftarTampil = paginatedData.filter(i => cocok(workingStatus(i)) || ditahan.has(i.id));
+  const masihAda = visibleCount < filteredData.length;
+
   const sesi = React.useMemo(() => {
     const [y, m, d] = String(currentConfig.tanggal || '').split('-').map(Number);
     const dt = y && m && d ? new Date(y, m - 1, d) : new Date();
@@ -55,293 +72,185 @@ export default function InputTab({
     return {
       day: String(dt.getDate()).padStart(2, '0'),
       hari: ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'][dt.getDay()],
-      panjang: dt.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+      bulan: dt.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }),
+      panjang: dt.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
       jam,
     };
   }, [currentConfig.tanggal, currentConfig.jamMulai, currentConfig.jamSelesai]);
-  return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
-      
-      {/* KEPALA SESI — kelompok aktif + blok tanggal sesi pertemuan (tanda tangan Kalender Kerja) */}
-      <PageHead
-        title={
-          <button onClick={() => setShowGroupFilter(true)} className="flex items-center gap-1.5 max-w-full min-h-[44px] text-left active:opacity-80" aria-label={`Ganti kelompok, sekarang ${selectedGroup}`}>
-            <h2 className="text-[26px] md:text-[28px] font-extrabold tracking-tight leading-tight truncate">{selectedGroup}</h2>
-            <ChevronDown size={22} className="shrink-0 text-dongker-200" />
-          </button>
-        }
-        subtitle={`${stats.total} KPM · estimasi bantuan ${formatRupiah(stats.totalAid)}`}
-        actions={
-          <button onClick={openSesi} aria-label="Ubah detail sesi pertemuan" title="Ubah detail sesi" className="w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center active:scale-95 transition">
-            <Pencil size={18} />
-          </button>
-        }
-      >
-        <button onClick={openSesi} className="mt-4 w-full flex items-center gap-3.5 text-left group">
-          <DateBlock size="lg" day={sesi.day} label={sesi.hari} onDark />
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-dongker-200 tabular-nums">{sesi.panjang}{sesi.jam && ` · ${sesi.jam}`}</p>
-            <p className="text-base font-bold leading-snug line-clamp-2 mt-0.5 group-hover:underline underline-offset-4 decoration-white/40">{currentConfig.materi || 'Materi belum dipilih'}</p>
-            <p className="text-[13px] text-dongker-200 truncate mt-0.5">{currentConfig.tempat || 'Tempat belum diisi'}</p>
-          </div>
-        </button>
-      </PageHead>
 
-      {/* RINGKASAN KEHADIRAN — "Belum ditandai" penting: satu-satunya angka yang
-          memberi tahu ada KPM terlewat sebelum sesi disimpan. */}
-      {stats.total > 0 && (
-        <section className={`rounded-2xl p-4 ${cardColor}`} aria-label="Ringkasan kehadiran">
-          <div className="flex items-end justify-between gap-3">
-            <p className="flex items-baseline gap-2 min-w-0">
-              <CountUp value={ditandai} className="font-num font-bold text-[40px] leading-[0.9] tabular-nums text-gray-900 dark:text-white" />
-              <span className="text-sm font-semibold text-gray-600 dark:text-gray-300">dari {stats.total} KPM ditandai</span>
-            </p>
-            <button onClick={handleMarkAllPresent} title="Tandai semua KPM di daftar ini Hadir, lalu ubah yang sakit/alfa" className="shrink-0 h-11 px-3.5 rounded-xl bg-dongker-50 text-dongker-600 hover:bg-dongker-100 dark:bg-dongker-900 dark:text-dongker-200 dark:hover:bg-dongker-800 font-bold text-sm flex items-center gap-1.5 active:scale-95 transition">
-              <CheckCheck size={17} /> Hadir semua
-            </button>
-          </div>
-          <div className="mt-3 h-2.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden flex gap-0.5" role="progressbar" aria-valuenow={pctDitandai} aria-valuemin={0} aria-valuemax={100} aria-label="Kemajuan penandaan kehadiran">
-            {[['hadir', 'bg-hadir-600 dark:bg-hadir-400'], ['sakit', 'bg-sakit-500 dark:bg-sakit-300'], ['alfa', 'bg-alfa-600 dark:bg-alfa-400']].map(([k, c]) => att[k] > 0 && (
-              <div key={k} className={`${c} h-full transition-all duration-500`} style={{ width: `${(att[k] / stats.total) * 100}%` }} />
-            ))}
-          </div>
-          <div className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1.5 text-[13px]">
-            <span className="flex items-center gap-1.5"><Check size={14} strokeWidth={3} className="text-hadir-600 dark:text-hadir-400" /><b className="font-extrabold text-hadir-600 dark:text-hadir-400 tabular-nums">{att.hadir}</b><span className="text-gray-600 dark:text-gray-300">Hadir</span></span>
-            <span className="flex items-center gap-1.5"><Thermometer size={14} className="text-sakit-600 dark:text-sakit-300" /><b className="font-extrabold text-sakit-600 dark:text-sakit-300 tabular-nums">{att.sakit}</b><span className="text-gray-600 dark:text-gray-300">Sakit</span></span>
-            <span className="flex items-center gap-1.5"><X size={14} strokeWidth={3} className="text-alfa-600 dark:text-alfa-400" /><b className="font-extrabold text-alfa-600 dark:text-alfa-400 tabular-nums">{att.alfa}</b><span className="text-gray-600 dark:text-gray-300">Alfa</span></span>
-            <span className="flex items-center gap-1.5"><CircleDashed size={14} className="text-gray-500" /><b className="font-extrabold text-gray-600 dark:text-gray-300 tabular-nums">{att.belum}</b><span className="text-gray-600 dark:text-gray-300">Belum</span></span>
-          </div>
-          <details className="mt-3 pt-3 border-t border-dashed border-gray-200 dark:border-gray-700 group/komp">
-            <summary className="list-none cursor-pointer flex items-center justify-between gap-2 text-[13px] font-semibold text-gray-600 dark:text-gray-300 [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-1.5">Komponen &amp; estimasi dana <ChevronDown size={14} className="transition-transform group-open/komp:rotate-180" /></span>
-              <span className="font-num font-bold text-[15px] text-gray-900 dark:text-white tabular-nums">{formatRupiah(stats.totalAid)}</span>
-            </summary>
-            <div className="grid grid-cols-4 gap-2 mt-3">
-              {[['SD', 'sd'], ['SMP', 'smp'], ['SMA', 'sma'], ['Lansia', 'lansia'], ['Balita', 'balita'], ['Bumil', 'hamil'], ['Disabilitas', 'disabilitas']].map(([l, k]) => (
-                <div key={k} className="rounded-lg bg-gray-50 dark:bg-gray-800 px-2 py-1.5 text-center">
-                  <p className="font-num font-bold text-lg leading-tight tabular-nums text-gray-900 dark:text-white">{stats.componentsCount[k] || 0}</p>
-                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">{l}</p>
-                </div>
-              ))}
-              <div className="rounded-lg bg-dongker-50 dark:bg-dongker-900 px-2 py-1.5 text-center">
-                <p className="font-num font-bold text-lg leading-tight tabular-nums text-dongker-600 dark:text-dongker-200">{stats.totalComponents}</p>
-                <p className="text-xs font-semibold text-dongker-600 dark:text-dongker-200">Total</p>
-              </div>
-            </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">Estimasi untuk {stats.total} KPM · rata-rata {formatRupiah(Math.round(stats.totalAid / stats.total))}/KPM</p>
-          </details>
-        </section>
+  const formTerbuka = showReportConfig && isConfigOpen;
+  const bukaForm = () => { setDetailTerbuka(false); setShowReportConfig(true); setIsConfigOpen(true); };
+  const tutupForm = () => setIsConfigOpen(false);
+  const form = {
+    currentConfig, handleConfigChange, handlePendampingChange, selectedModule, setSelectedModule,
+    isCompressing, handlePhotoUpload, handleLogoKiriUpload, handleLogoKananUpload,
+    autoAssess, setAutoAssess, generateAbsensiPDF, isGeneratingPDF,
+  };
+
+  const rincian = (item) => {
+    // Di HP lembar ditutup dulu supaya formulir berikutnya tidak bertumpuk di atasnya.
+    const lalu = (fn) => () => { if (!lebar) setExpandedId(null); fn(); };
+    return (
+      <RincianKpm item={item} lebar={lebar}
+        onPemahaman={(v) => handleUnderstandingChange(item, v)}
+        onCatatan={lalu(() => openNoteModal(item.id, item.name, item.note))}
+        onEdit={lalu(() => openEditModal(item))}
+        onGraduasi={lalu(() => handleProposeGraduation(item))}
+        onHapus={lalu(() => handleDeleteKPM(item.id))} />
+    );
+  };
+
+  const cari = (
+    <label className={`flex-1 min-w-0 flex items-center gap-2.5 px-3.5 text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 focus-within:ring-2 focus-within:ring-dongker-500 transition-shadow ${lebar ? 'h-11 min-w-[160px] rounded-[11px]' : 'h-[50px] rounded-[14px]'}`}>
+      <MagnifyingGlassIcon size={20} className="shrink-0" />
+      <input type="search" inputMode="search" aria-label="Cari nama KPM atau NIK" placeholder="Cari nama/NIK" value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
+        className="flex-1 min-w-0 bg-transparent border-none outline-none text-base xl:text-sm font-medium text-gray-900 dark:text-white placeholder:text-gray-600 dark:placeholder:text-gray-400 [&::-webkit-search-cancel-button]:hidden" />
+      {searchTerm && (
+        <>
+          <span className="shrink-0 text-[13px] font-semibold tabular-nums">{filteredData.length} hasil</span>
+          <button type="button" onClick={() => setSearchTerm('')} aria-label="Hapus pencarian" className="shrink-0 w-9 h-9 -mr-2 rounded-lg flex items-center justify-center hover:text-gray-900 dark:hover:text-white"><XIcon size={16} weight="bold" /></button>
+        </>
       )}
+    </label>
+  );
+  const pindai = <ScanAbsenButton onScan={handleScanAbsen} sibuk={isScanningAbsen} terbuka={menuScan} setTerbuka={setMenuScan} />;
+  const saringan = <SaringKehadiran nilai={saring} onPilih={setSaring} lebar={lebar} jumlah={{ semua: stats.total, belum: att.belum, sudah: ditandai }} />;
+  const hadirSemua = (
+    <button type="button" onClick={handleMarkAllPresent} title="Tandai semua KPM di daftar ini Hadir, lalu ubah yang sakit/alfa"
+      className="shrink-0 h-11 px-3 -mr-3 xl:mr-0 rounded-xl text-sm font-bold text-dongker-600 dark:text-dongker-200 hover:bg-dongker-50 dark:hover:bg-gray-800 flex items-center gap-1.5 transition active:scale-[0.98]">
+      <ChecksIcon size={18} weight="bold" />Hadir semua
+    </button>
+  );
 
-      <div className={`flex flex-col gap-2 sticky top-0 -mx-4 px-4 md:-mx-8 md:px-8 py-2 bg-gray-50 dark:bg-gray-950 ${menuScan ? 'z-[70]' : 'z-30'}`}>
-       <div className="flex gap-2">
-         <div className="flex-1 min-w-0 flex flex-col gap-2">
-            <div className={`flex items-center h-12 px-3.5 sm:px-4 rounded-xl transition-all focus-within:ring-2 focus-within:ring-dongker-500/25 ${cardColor}`}>
-                <Search className="text-gray-400 mr-2 sm:mr-3 shrink-0" size={18} />
-                <input type="search" inputMode="search" aria-label="Cari nama KPM atau NIK" placeholder="Nama/NIK" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="bg-transparent border-none outline-none w-full text-sm font-medium dark:text-white placeholder-gray-400" />
-                {searchTerm ? (
-                    <>
-                        <span className={`shrink-0 text-xs font-bold px-2 py-0.5 rounded-full tabular-nums ${subText}`}>{filteredData.length} hasil</span>
-                        <button type="button" onClick={() => setSearchTerm('')} aria-label="Hapus pencarian" title="Hapus pencarian" className="shrink-0 ml-1.5 p-1.5 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200 transition active:scale-90">
-                            <X size={15} />
-                        </button>
-                    </>
-                ) : (
-                    <span className={`hidden sm:inline shrink-0 text-xs font-bold tabular-nums ${subText}`}>{filteredData.length} KPM</span>
-                )}
-            </div>
+  const kosong = filteredData.length === 0 ? (
+    <div className="p-5">
+      <EmptyState
+        title={searchTerm ? 'Tidak ada hasil' : 'Belum ada data KPM'}
+        description={searchTerm ? `Tidak ditemukan KPM dengan kata kunci "${searchTerm}".` : `Import file CSV/Excel dari ${lebar ? 'menu di kartu Pendamping (kiri bawah)' : 'menu Lainnya'},\natau tambahkan data KPM secara manual.`}
+        icons={searchTerm ? [MagnifyingGlassIcon] : [FileArrowUpIcon, UsersThreeIcon, PlusIcon]}
+        action={searchTerm ? undefined : { label: '+ Tambah KPM', onClick: () => handleAddKPM() }}
+      />
+    </div>
+  ) : daftarTampil.length === 0 && !masihAda ? (
+    <div className="px-8 py-16 text-center">
+      <p className="text-[17px] font-bold text-gray-900 dark:text-white">{saring === 'belum' ? 'Semua KPM sudah ditandai' : 'Belum ada yang ditandai'}</p>
+      <p className="mt-1.5 text-sm font-medium text-gray-600 dark:text-gray-400">{saring === 'belum' ? 'Sesi siap disimpan.' : 'Pilih Hadir, Sakit, atau Alfa pada daftar KPM.'}</p>
+    </div>
+  ) : null;
 
-         </div>
+  const daftar = (
+    <>
+      {daftarTampil.map(item => (
+        <KpmRow key={item.id} item={item} lebar={lebar} isCompact={isCompact}
+          terbuka={expandedId === item.id} keluar={!cocok(workingStatus(item))}
+          onStatus={(s) => tandai(item, s)}
+          onBuka={() => setExpandedId(expandedId === item.id ? null : item.id)}>
+          {lebar && expandedId === item.id && rincian(item)}
+        </KpmRow>
+      ))}
+      {masihAda && <div ref={loadMoreRef} className="py-6 flex justify-center"><CircleNotchIcon size={24} className="animate-spin text-gray-500" aria-label="Memuat" /></div>}
+      {kosong}
+    </>
+  );
 
-         <div className="flex gap-2 shrink-0">
-             <ScanAbsenButton onScan={handleScanAbsen} sibuk={isScanningAbsen} terbuka={menuScan} setTerbuka={setMenuScan} />
-             <button onClick={() => handleAddKPM()} aria-label="Tambah KPM" className="h-12 px-3.5 sm:px-4 rounded-xl bg-dongker-600 hover:bg-dongker-700 text-white dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 font-bold text-sm flex items-center gap-1.5 whitespace-nowrap transition active:scale-95"><Plus size={18} /><span><span className="hidden sm:inline">Tambah </span>KPM</span></button>
-         </div>
-       </div>
-       {stats.total > 0 && (
-         <div className="flex p-1 gap-1 rounded-xl bg-gray-200/70 dark:bg-gray-900" role="tablist" aria-label="Saring daftar KPM">
-           {[['semua', 'Semua', stats.total], ['belum', 'Belum', att.belum], ['sudah', 'Sudah', ditandai]].map(([k, l, n]) => (
-             <button key={k} role="tab" aria-selected={saring === k} onClick={() => setSaring(k)}
-               className={`flex-1 h-9 rounded-lg text-[13px] transition flex items-center justify-center gap-1.5 ${saring === k ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-bold shadow-sm' : 'text-gray-600 dark:text-gray-400 font-semibold'}`}>
-               {l}<span className="font-num font-bold text-[15px] tabular-nums text-gray-500 dark:text-gray-400">{n}</span>
-             </button>
-           ))}
-         </div>
-       )}
-      </div>
-
-      {/* KONFIGURASI LAPORAN (ACCORDION) */}
-      {showReportConfig && (
-          <div className={`rounded-2xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm animate-in fade-in overflow-hidden transition-all duration-300 mb-4`}>
-              <button onClick={() => setIsConfigOpen(!isConfigOpen)} className="w-full flex items-center justify-between p-4 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition text-gray-800 dark:text-gray-100 font-bold border-b border-gray-100 dark:border-gray-800">
-                  <div className="flex items-center gap-2.5"><span className="w-8 h-8 rounded-lg flex items-center justify-center bg-orange-50 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400 shrink-0"><Settings size={16} /></span> <span>Konfigurasi Laporan &amp; Absensi</span></div><ChevronDown size={20} className={`text-gray-400 transition-transform duration-300 ${isConfigOpen ? 'rotate-180' : ''}`} />
+  if (lebar) {
+    return (
+      <div className="h-dvh flex animate-in fade-in duration-300">
+        <div className="flex-1 min-w-0 flex flex-col px-6 pt-6">
+          {peringatan && <div className="mb-4">{peringatan}</div>}
+          <div className={`relative flex items-center gap-2.5 ${menuScan ? 'z-[70]' : ''}`}>
+            <div className="flex-1 min-w-0">
+              <button type="button" onClick={() => setShowGroupFilter(true)} aria-label={`Ganti kelompok, sekarang ${selectedGroup}`} className="flex items-center gap-2 max-w-full text-left text-gray-900 dark:text-white">
+                <h1 className="text-[26px] font-extrabold tracking-tight leading-tight truncate">{selectedGroup}</h1>
+                <CaretDownIcon size={20} weight="bold" className="shrink-0 text-gray-500" />
               </button>
-              <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isConfigOpen ? 'max-h-[1600px] opacity-100' : 'max-h-0 opacity-0'}`}>
-                  <div className="p-5 pt-4 space-y-5">
-
-                      {/* ===== DATA SESI ===== */}
-                      <div className="space-y-3">
-                          <p className="text-xs font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Data Sesi</p>
-                          <div className="grid md:grid-cols-2 gap-4">
-                              <div className="space-y-1.5">
-                                  <div className="flex items-center justify-between gap-2">
-                                      <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><Calendar size={13} className="text-orange-500"/> Tanggal Pelaksanaan</label>
-                                      <button type="button" onClick={() => handleConfigChange('tanggal', new Date().toISOString().split('T')[0])} className="text-xs font-bold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 hover:underline transition">Hari ini</button>
-                                  </div>
-                                  <input type="date" value={currentConfig.tanggal} onChange={e=>handleConfigChange('tanggal', e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white" />
-                              </div>
-                              <div className="space-y-1.5">
-                                  <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><Clock size={13} className="text-orange-500"/> Jam Mulai</label>
-                                  <input type="time" value={currentConfig.jamMulai || ""} onChange={e=>handleConfigChange('jamMulai', e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white" />
-                              </div>
-                              <div className="space-y-1.5">
-                                  <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><Clock size={13} className="text-orange-500"/> Jam Selesai</label>
-                                  <input type="time" value={currentConfig.jamSelesai || ""} onChange={e=>handleConfigChange('jamSelesai', e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white" />
-                              </div>
-                              <div className="space-y-1.5">
-                                  <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><MapPin size={13} className="text-orange-500"/> Tempat</label>
-                                  <input type="text" value={currentConfig.tempat} onChange={e=>handleConfigChange('tempat', e.target.value)} placeholder="Rumah Ketua Kelompok..." className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white placeholder-gray-400" />
-                              </div>
-                              <div className="space-y-1.5">
-                                  <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><BookOpen size={13} className="text-orange-500"/> Materi / Sesi</label>
-                                  <select className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white" onChange={e => { setSelectedModule(e.target.value); if(e.target.value !== selectedModule) handleConfigChange('materi', ''); }} value={selectedModule}>
-                                     <option value="">Pilih Modul...</option>{Object.keys(PKH_MODULES).map(m => <option key={m} value={m}>{m}</option>)}
-                                  </select>
-                                  {selectedModule === "P2K2 Adaptif / Materi Tambahan" ? (
-                                     <input 
-                                         type="text" 
-                                         placeholder="Ketik topik materi (misal: Literasi Keuangan Digital)..." 
-                                         className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white placeholder-gray-400" 
-                                         value={currentConfig.materi ? currentConfig.materi.split(`Modul ${selectedModule} - `)[1] || "" : ""} 
-                                         onChange={e => handleConfigChange('materi', e.target.value ? `Modul ${selectedModule} - ${e.target.value}` : '')}
-                                     />
-                                  ) : selectedModule ? (
-                                     <select className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white" value={currentConfig.materi ? currentConfig.materi.split(`Modul ${selectedModule} - `)[1] || "" : ""} onChange={e => handleConfigChange('materi', e.target.value ? `Modul ${selectedModule} - ${e.target.value}` : '')}>
-                                        <option value="">Pilih Sesi...</option>{PKH_MODULES[selectedModule].map(s => <option key={s} value={s}>{s}</option>)}
-                                     </select>
-                                  ) : null}
-                              </div>
-                              <div className="space-y-1.5">
-                                  <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><Camera size={13} className="text-orange-500"/> Foto Kegiatan</label>
-                                  <div className="flex items-center gap-2">
-                                      <label className="flex-1 cursor-pointer flex items-center justify-center gap-2 px-3 py-2.5 border border-dashed border-gray-300 dark:border-gray-600 rounded-xl hover:border-orange-400 hover:bg-orange-50/40 dark:hover:bg-gray-800 transition">
-                                          {isCompressing ? <Loader2 className="animate-spin text-gray-400" size={16}/> : <Camera size={16} className="text-gray-400"/>}<span className="text-xs font-medium text-gray-500 dark:text-gray-400">{currentConfig.fotoKegiatan ? 'Ganti Foto' : 'Upload Foto'}</span><input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
-                                      </label>
-                                      {currentConfig.fotoKegiatan && <div className="w-11 h-11 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 shrink-0"><img src={currentConfig.fotoKegiatan} alt="Preview" className="w-full h-full object-cover"/></div>}
-                                  </div>
-                                  <TandaGeotag foto={currentConfig.fotoKegiatan} />
-                              </div>
-                          </div>
-                      </div>
-
-                      {/* ===== IDENTITAS & KOP (atur sekali) ===== */}
-                      <div className="rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
-                          <button type="button" onClick={() => setIdentityOpen(v => !v)} className="w-full flex items-center justify-between px-3.5 py-3 bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition">
-                              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400"><User size={13} className="text-orange-500"/> Identitas &amp; Kop <span className="normal-case font-normal tracking-normal text-gray-400">· atur sekali</span></span>
-                              <ChevronDown size={16} className={`text-gray-400 transition-transform duration-300 ${identityOpen ? 'rotate-180' : ''}`} />
-                          </button>
-                          <div className={`transition-all duration-300 ease-in-out overflow-hidden ${identityOpen ? 'max-h-[600px] opacity-100' : 'max-h-0 opacity-0'}`}>
-                              <div className="p-3.5 space-y-4 border-t border-gray-100 dark:border-gray-800">
-                                  <div className="space-y-1.5">
-                                      <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><User size={13} className="text-orange-500"/> Nama Pendamping <span className="font-normal text-gray-400">· berlaku semua kelompok</span></label>
-                                      <input type="text" value={currentConfig.pendamping || ""} onChange={e=>handlePendampingChange(e.target.value)} placeholder="Nama pendamping..." className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50 outline-none transition focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 dark:bg-gray-800 dark:border-gray-700 dark:text-white placeholder-gray-400" />
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-3">
-                                      <div className="space-y-1.5">
-                                          <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><ImageIcon size={13} className="text-orange-500"/> Logo Kiri <span className="font-normal text-gray-400">(Kemensos)</span></label>
-                                          <div className="flex items-center gap-2">
-                                              <div className="flex-1 h-11 px-2 border border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-800 flex items-center justify-center">{currentConfig.logoKiri ? <img src={currentConfig.logoKiri} className="h-7 object-contain"/> : <span className="text-xs text-gray-400">Kosong</span>}</div>
-                                              <label className="h-11 w-11 shrink-0 flex items-center justify-center bg-gray-100 dark:bg-gray-700 rounded-xl cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 transition text-gray-500 dark:text-gray-300"><Upload size={16}/><input type="file" accept="image/*" className="hidden" onChange={handleLogoKiriUpload} /></label>
-                                          </div>
-                                      </div>
-                                      <div className="space-y-1.5">
-                                          <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400"><ImageIcon size={13} className="text-orange-500"/> Logo Kanan <span className="font-normal text-gray-400">(PKH/Siger)</span></label>
-                                          <div className="flex items-center gap-2">
-                                              <div className="flex-1 h-11 px-2 border border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-800 flex items-center justify-center">{currentConfig.logoKanan ? <img src={currentConfig.logoKanan} className="h-7 object-contain"/> : <span className="text-xs text-gray-400">Kosong</span>}</div>
-                                              <label className="h-11 w-11 shrink-0 flex items-center justify-center bg-gray-100 dark:bg-gray-700 rounded-xl cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 transition text-gray-500 dark:text-gray-300"><Upload size={16}/><input type="file" accept="image/*" className="hidden" onChange={handleLogoKananUpload} /></label>
-                                          </div>
-                                      </div>
-                                  </div>
-                              </div>
-                          </div>
-                      </div>
-                      
-                      {/* ===== PENILAIAN OTOMATIS (aturan transparan, bisa dimatikan) ===== */}
-                      <label className="flex items-start gap-3 p-3.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 transition">
-                          <input type="checkbox" checked={autoAssess} onChange={e => setAutoAssess(e.target.checked)} className="mt-0.5 w-4 h-4 shrink-0 accent-orange-500 cursor-pointer" />
-                          <div className="min-w-0">
-                              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 flex items-center gap-1.5"><Sparkles size={13} className="text-orange-500"/> Terapkan penilaian otomatis</p>
-                              <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 leading-relaxed">Saat kehadiran diisi massal (scan foto / hadir semua): hadir = <b>Baik</b>, komponen lansia tunggal = <b>Kurang</b>, absen = <b>Tidak Dapat Dinilai</b>. Penilaian yang sudah Anda koreksi manual tidak akan ditimpa.</p>
-                          </div>
-                      </label>
-
-                      <div className="grid grid-cols-2 gap-3 pt-2">
-                           <button onClick={() => generateAbsensiPDF('preview')} disabled={isGeneratingPDF} className="w-full py-3 bg-blue-50 text-blue-600 rounded-xl font-bold hover:bg-blue-100 transition flex justify-center gap-2 items-center text-xs dark:bg-blue-900/30 dark:text-blue-400">
-                               {isGeneratingPDF ? <Loader2 className="animate-spin"/> : <Eye size={16}/>} Preview Absensi
-                           </button>
-                           <button onClick={() => generateAbsensiPDF('download')} disabled={isGeneratingPDF} className="w-full py-3 bg-dongker-600 text-white rounded-xl font-bold hover:bg-dongker-700 transition flex justify-center gap-2 items-center text-xs">
-                               {isGeneratingPDF ? <Loader2 className="animate-spin"/> : <Download size={16}/>} Unduh Absensi
-                           </button>
-                      </div>
-                  </div>
-              </div>
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400 truncate mt-0.5">{stats.total} KPM · estimasi bantuan {formatRupiah(stats.totalAid)}</p>
+            </div>
+            <button type="button" onClick={() => handleAddKPM()} className="shrink-0 h-11 px-4 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-dongker-600 dark:text-dongker-200 hover:bg-gray-50 dark:hover:bg-gray-800 font-bold text-sm flex items-center gap-1.5 transition active:scale-[0.98]"><PlusIcon size={18} weight="bold" />Tambah KPM</button>
+            {pindai}
           </div>
-      )}
-
-      {/* LIST DATA KPM */}
-      <div ref={listRef} className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {daftarTampil.map(item => (
-             <KpmCard
-                key={item.id}
-                item={item}
-                isExpanded={expandedId === item.id}
-                isAttendOpen={attendMenuId === item.id}
-                onAttendanceChange={(s) => handleAttendanceChange(item, s)}
-                onToggleAttendMenu={(open) => setAttendMenuId(open ? item.id : null)}
-                onToggleExpand={() => setExpandedId(expandedId === item.id ? null : item.id)}
-                onOpenNote={() => openNoteModal(item.id, item.name, item.note)}
-                onEdit={() => openEditModal(item)}
-                onProposeGraduation={() => handleProposeGraduation(item)}
-                onDelete={() => handleDeleteKPM(item.id)}
-                onUnderstandingChange={(v) => handleUnderstandingChange(item, v)}
-                renderBadges={renderComponentBadges}
-                cardColor={cardColor}
-                textColor={textColor}
-                subText={subText}
-                cardPadding={cardPadding}
-                cardGap={cardGap}
-                isCompact={isCompact}
-                textSizeBase={textSizeBase}
-                textSizeSub={textSizeSub}
-             />
-          ))}
-          
-          {visibleCount < filteredData.length && <div ref={mobileLoadMoreRef} className="py-6 flex justify-center col-span-full"><Loader2 className="animate-spin text-gray-400"/></div>}
-          {filteredData.length === 0 && (
-              <div className="col-span-full">
-                  <EmptyState
-                      title={searchTerm ? "Tidak Ada Hasil" : "Belum Ada Data KPM"}
-                      description={searchTerm ? `Tidak ditemukan KPM dengan kata kunci "${searchTerm}".` : "Import file CSV/Excel dari menu Pengaturan,\natau tambahkan data KPM secara manual."}
-                      icons={searchTerm ? [Search] : [Upload, Users, Plus]}
-                      action={searchTerm ? undefined : { label: "+ Tambah KPM", onClick: () => handleAddKPM() }}
-                  />
-              </div>
-          )}
+          <section aria-label="Daftar KPM" className="mt-5 flex-1 min-h-0 flex flex-col rounded-t-2xl border border-b-0 border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+            <div className="shrink-0 flex flex-wrap items-center gap-2.5 p-3 border-b border-gray-200 dark:border-gray-800">
+              {cari}{stats.total > 0 && <>{saringan}{hadirSemua}</>}
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">{daftar}</div>
+          </section>
+        </div>
+        <PanelSesi sesi={sesi} stats={stats} att={att} ditandai={ditandai} form={form}
+          ubah={formTerbuka} onUbah={bukaForm} onSelesai={tutupForm} onSimpan={handleArchiveSession} />
       </div>
+    );
+  }
+
+  const kpmTerbuka = expandedId != null ? filteredData.find(i => i.id === expandedId) : null;
+  const danaKpm = kpmTerbuka ? calculateTotalAid(kpmTerbuka.components) : 0;
+  const belumLengkap = att.belum > 0;
+  return (
+    <div className="min-h-[calc(100dvh-154px)] pb-[58px] bg-white dark:bg-gray-950 animate-in fade-in duration-300">
+      <header className="h-[92px] pl-5 pr-2 flex items-center gap-3.5 bg-dongker-600 dark:bg-dongker-800 text-white">
+        <DateBlock size="hp" day={sesi.day} label={sesi.hari} onDark />
+        <div className="flex-1 min-w-0">
+          <button type="button" onClick={() => setShowGroupFilter(true)} aria-label={`Ganti kelompok, sekarang ${selectedGroup}`} className="max-w-full h-11 pb-0.5 flex items-end gap-1.5 text-left focus-visible:outline-white">
+            <h1 className="text-[19px] font-extrabold tracking-tight truncate">{selectedGroup}</h1>
+            <CaretDownIcon size={14} weight="bold" className="shrink-0 mb-[5px]" />
+          </button>
+          <button type="button" onClick={() => setDetailTerbuka(true)} aria-label="Lihat detail sesi pertemuan" aria-haspopup="dialog" className="max-w-full h-11 pt-1 flex items-start gap-1.5 text-left focus-visible:outline-white text-[13px] font-medium text-dongker-200">
+            <span className="truncate">{ringkasMateri(currentConfig.materi) || 'Materi belum dipilih'}</span>
+            {currentConfig.jamMulai && <span className="shrink-0 tabular-nums">· {currentConfig.jamMulai.replace(':', '.')}</span>}
+            <CaretRightIcon size={13} className="shrink-0 mt-[3px]" />
+          </button>
+        </div>
+        {menu}
+      </header>
+      {peringatan && <div className="px-4 pt-4">{peringatan}</div>}
+
+      <div className={`sticky top-0 bg-white dark:bg-gray-950 border-b border-gray-200 dark:border-gray-800 ${menuScan ? 'z-[70]' : 'z-30'}`}>
+        <div className="flex gap-2.5 px-5 pt-4 pb-2">{cari}{pindai}</div>
+        {stats.total > 0 && saringan}
+      </div>
+
+      {stats.total > 0 && (
+        <div className="h-[58px] px-5 pt-1.5 flex items-center justify-between gap-3 text-sm font-semibold text-gray-600 dark:text-gray-400">
+          <span>{belumLengkap ? `${att.belum} belum ditandai` : 'Semua ditandai'}</span>
+          {hadirSemua}
+        </div>
+      )}
+      {daftar}
 
       {/* SIMPAN SESI — aksi utama sesi, selalu dalam jangkauan jempol */}
       {stats.total > 0 && (
-        <div className="sticky bottom-[76px] md:bottom-4 z-20 -mx-4 md:mx-0 px-4 py-3 md:rounded-2xl bg-white dark:bg-gray-900 border-y md:border border-gray-200 dark:border-gray-800 flex items-center gap-3 shadow-[0_-8px_20px_-14px_rgba(17,23,38,0.35)]">
-          <div className="min-w-0 flex-1">
-            {att.belum > 0
-              ? <p className="text-[13px] font-bold text-sakit-600 dark:text-sakit-300">{att.belum} KPM belum ditandai</p>
-              : <p className="text-[13px] font-bold text-hadir-600 dark:text-hadir-400">Semua KPM sudah ditandai</p>}
-            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">Arsipkan ke Riwayat, lalu ceklis dikosongkan</p>
+        <div className="fixed inset-x-0 atas-nav md:left-[248px] md:bottom-0 z-20 h-[78px] px-5 flex items-center gap-5 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800">
+          <div className="flex-1 min-w-0">
+            {belumLengkap
+              ? <p className="h-7 flex items-center gap-1.5 text-[13px] font-medium text-gray-600 dark:text-gray-400"><span className="font-num font-bold text-2xl tabular-nums text-gray-900 dark:text-white">{ditandai}</span>dari {stats.total} ditandai</p>
+              : <p className="h-7 flex items-center gap-1.5 text-sm font-bold text-hadir-600 dark:text-hadir-400"><CheckIcon size={16} weight="bold" />Semua ditandai</p>}
+            <div className="mt-1.5 h-1.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden" role="progressbar" aria-valuenow={Math.round((ditandai / stats.total) * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Kemajuan penandaan kehadiran">
+              <div className={`h-full origin-left transition-transform duration-500 ${belumLengkap ? 'bg-dongker-500 dark:bg-dongker-300' : 'bg-hadir-600 dark:bg-hadir-400'}`} style={{ transform: `scaleX(${ditandai / stats.total})` }} />
+            </div>
           </div>
-          <button onClick={handleArchiveSession} aria-label="Simpan sesi — arsipkan kehadiran ke Riwayat lalu kosongkan ceklis" className="shrink-0 h-12 px-5 rounded-xl bg-dongker-600 hover:bg-dongker-700 dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 text-white font-bold text-[15px] flex items-center gap-2 active:scale-95 transition">
-            <Archive size={18} /> Simpan sesi
-          </button>
+          <button type="button" onClick={handleArchiveSession} title="Arsipkan ke Riwayat, lalu ceklis dikosongkan" className={`shrink-0 h-[50px] px-5 rounded-[14px] ${TOMBOL_UTAMA}`}>Simpan sesi</button>
         </div>
+      )}
+
+      {kpmTerbuka && (
+        <LembarBawah judul={namaRapi(kpmTerbuka.name)} onTutup={() => setExpandedId(null)}>
+          <p className="text-sm font-medium leading-relaxed text-gray-600 dark:text-gray-400">
+            {kpmTerbuka.address && <span className="block">{kpmTerbuka.address}</span>}
+            {[ringkasKomponen(kpmTerbuka.components) || 'Tanpa komponen', danaKpm > 0 && formatRupiah(danaKpm), kpmTerbuka.bpnt && 'BPNT'].filter(Boolean).join(' · ')}
+          </p>
+          {rincian(kpmTerbuka)}
+        </LembarBawah>
+      )}
+      {detailTerbuka && !formTerbuka && (
+        <LembarBawah judul="Sesi pertemuan" onTutup={() => setDetailTerbuka(false)}
+          aksi={<button type="button" onClick={bukaForm} className="shrink-0 h-11 px-3.5 rounded-xl bg-dongker-50 dark:bg-gray-800 text-dongker-600 dark:text-dongker-200 text-sm font-bold flex items-center gap-1.5"><PencilSimpleIcon size={18} />Ubah</button>}>
+          <DetailSesi sesi={sesi} stats={stats} att={att} form={form} />
+        </LembarBawah>
+      )}
+      {formTerbuka && (
+        <LembarBawah judul="Ubah sesi" onTutup={tutupForm} kaki={<button type="button" onClick={tutupForm} className={`w-full h-[50px] rounded-[14px] ${TOMBOL_UTAMA}`}>Selesai</button>}>
+          <div className="pt-3"><SesiForm {...form} /></div>
+        </LembarBawah>
       )}
     </div>
   );
