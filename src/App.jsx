@@ -20,7 +20,6 @@ import { SEMUA, tanggalLokal, tanggalPanjang } from './utils/riwayat';
 import { buildRekapKecamatan, rekapRowValues, downloadRekapXLSX } from './utils/rekapGenerator';
 
 // --- IMPORT KOMPONEN UI ---
-import Header from './components/layout/Header';
 import TombolMenu from './components/layout/TombolMenu';
 import BottomNav from './components/layout/BottomNav';
 import InputTab from './components/tabs/InputTab';
@@ -1680,7 +1679,7 @@ export default function App() {
     user, handleLogin, handleLogout, perluCadangan,
     ketCadangan: umurCad === null ? 'Belum pernah dicadangkan' : `Terakhir ${umurCad} hari lalu`,
   };
-  // Input, Jurnal, Riwayat & Graduasi mengatur kepala dan tata letaknya sendiri.
+  // Input, Jurnal, Riwayat & Graduasi mengatur tepi dan tinggi halamannya sendiri; sisanya memakai PageHead.
   const kepalaSendiri = ['input', 'jurnal', 'history', 'graduasi'].includes(activeTab);
   const menuHp = <TombolMenu {...propsMenu} onTambahKpm={() => handleAddKPM()} />;
   const peringatanCloud = cloudOffline && (
@@ -1699,10 +1698,7 @@ export default function App() {
         cloudOffline={cloudOffline} {...propsMenu}
       />
 
-      {!kepalaSendiri && <Header menu={menuHp} />}
-      {!kepalaSendiri && peringatanCloud && <div className="px-4 md:px-6 pt-4 -mb-2 md:mb-4">{peringatanCloud}</div>}
-
-      <main className={kepalaSendiri ? '' : 'px-4 md:px-6 py-6 md:pt-0 space-y-6'}>
+      <main className={kepalaSendiri ? '' : 'px-4 md:px-6 pb-6'}>
         {activeTab === 'input' && (
            <InputTab
               menu={menuHp} peringatan={peringatanCloud} stats={stats} isCompact={isCompact}
@@ -1739,7 +1735,7 @@ export default function App() {
         )}
 
         {activeTab === 'kelompok' && (
-            <KelolaKelompokTab
+            <KelolaKelompokTab menu={menuHp} peringatan={peringatanCloud}
               data={data} history={history}
               onRename={handleRenameGroup} onMove={handleMoveKpm}
               onOpenImport={() => setImportWizardOpen(true)} onAddKpm={handleAddKPM}
@@ -1747,7 +1743,7 @@ export default function App() {
         )}
 
         {activeTab === 'data' && (
-            <DataCadanganTab
+            <DataCadanganTab menu={menuHp} peringatan={peringatanCloud}
               jumlahKpm={data.length} jumlahRiwayat={history.length} cadanganTerakhir={cadanganTerakhir} sibuk={sibukData}
               onCadangkan={handleBackupData} onPilihBerkas={handleRestoreFile}
               onPeriksaGanda={handleFindDuplicates} onHapusSemua={handleDeleteAllData}

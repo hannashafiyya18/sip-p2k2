@@ -13,7 +13,7 @@ const fmtDate = (d) => { try { return new Date(d).toLocaleDateString('id-ID', { 
  * dan pindahkan KPM yang salah kelompok (mis. salah pemetaan saat import).
  * HP: daftar -> detail. Laptop: daftar dan detail berdampingan.
  */
-export default function KelolaKelompokTab({ data, history, onRename, onMove, onOpenImport, onAddKpm }) {
+export default function KelolaKelompokTab({ data, history, onRename, onMove, onOpenImport, onAddKpm, menu, peringatan }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const [picked, setPicked] = useState(() => new Set());
@@ -86,7 +86,7 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
       <PageHead
         title={current} onBack={() => openGroup(null)} backLabel="Kembali ke daftar kelompok"
         subtitle={`${members.length} KPM · ${sessionCounts[current] || 0} sesi di Riwayat`}
-        fakta={[[members.length, 'KPM'], [sessionCounts[current] || 0, 'sesi di Riwayat']]}
+        menu={menu} peringatan={peringatan}
       />
     </div>
   ) : null;
@@ -97,8 +97,9 @@ export default function KelolaKelompokTab({ data, history, onRename, onMove, onO
       <div className={current ? 'hidden xl:block' : ''}>
         <PageHead
           title="Kelola Kelompok"
-          subtitle={`${groups.length} kelompok · ${data.length} KPM — rapikan nama, gabungkan yang kembar, pindahkan KPM yang salah kelompok.`}
+          subtitle={`${groups.length} kelompok · ${data.length} KPM`}
           fakta={[[groups.length, 'kelompok'], [data.length, 'KPM']]}
+          menu={!current && menu} peringatan={peringatan}
           actions={<div className="hidden xl:flex gap-2">
             <button onClick={onOpenImport} className="shrink-0 h-11 px-4 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-dongker-600 dark:text-dongker-200 hover:bg-gray-50 dark:hover:bg-gray-800 font-bold text-sm flex items-center gap-2 transition"><FileUp size={17} /> Import ulang file koreksi</button>
             <button onClick={() => onAddKpm(current || '')} className="shrink-0 h-11 px-4 rounded-xl bg-dongker-600 hover:bg-dongker-700 text-white dark:bg-dongker-300 dark:text-dongker-950 dark:hover:bg-dongker-200 font-bold text-sm flex items-center gap-2 transition"><Plus size={17} /> Tambah KPM</button>
