@@ -4,6 +4,7 @@ import React from 'react';
 // Pita bulan/hari dongker di atas, angka tanggal condensed besar di bawah.
 const SIZES = {
   sm: { box: 'w-11', band: 'text-[9px] py-px', day: 'text-[22px] py-1' },
+  hp: { box: 'w-12', band: 'text-[11px] py-[3px]', day: 'text-[27px] py-[3px]' },
   md: { box: 'w-14', band: 'text-[10px] py-0.5', day: 'text-[28px] py-1.5' },
   lg: { box: 'w-[72px]', band: 'text-[11px] py-1', day: 'text-[38px] py-2' },
 };

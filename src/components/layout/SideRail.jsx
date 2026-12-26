@@ -1,95 +1,87 @@
-import React from 'react';
-import { Users, NotebookPen, CalendarDays, GraduationCap, Upload, Wrench, Settings, UserX, Layers, DatabaseBackup } from 'lucide-react';
+import React, { useState } from 'react';
+import { GearSixIcon, CloudCheckIcon, CloudSlashIcon } from '@phosphor-icons/react';
 import AppLogo from '../ui/AppLogo';
 import ViewMenu from './ViewMenu';
+import { NAV_ITEMS } from './navItems';
 
-const NAV = [
-  { id: 'input', label: 'Input', Icon: Users },
-  { id: 'jurnal', label: 'Jurnal', Icon: NotebookPen },
-  { id: 'history', label: 'Riwayat', Icon: CalendarDays },
-  { id: 'graduasi', label: 'Graduasi', Icon: GraduationCap },
-];
+const TINGGI = 44; // tinggi satu baris menu
+const JARAK = 6;   // jarak antar baris
 
-// Rail samping (laptop): navigasi utama + alat yang di HP ada di menu Pengaturan.
+// Rail samping (laptop): hanya halaman harian. Alat & pengaturan ada di menu kartu Pendamping.
 export default function SideRail({
   activeTab, setActiveTab, counts = {},
-  onOpenImport, setShowReportConfig, setIsConfigOpen,
-  showViewMenu, setShowViewMenu, viewSettings, setViewSettings,
-  isInstallable, handleInstallClick,
-  user, handleLogin, handleLogout, cloudOffline, perluCadangan,
+  showViewMenu, setShowViewMenu,
+  user, handleLogin, cloudOffline, perluCadangan, ...menu
 }) {
-  const tool = 'w-full h-10 px-3 rounded-lg flex items-center gap-3 text-sm font-semibold text-dongker-200 hover:bg-white/10 hover:text-white transition';
+  // Penanda halaman aktif meluncur antar menu. Saat halaman alat dibuka (kelompok/data)
+  // tidak ada menu yang aktif: penanda memudar di tempat terakhirnya.
+  const idx = NAV_ITEMS.findIndex(n => n.id === activeTab);
+  const [penanda, setPenanda] = useState({ idx: Math.max(idx, 0), naik: false });
+  if (idx >= 0 && idx !== penanda.idx) setPenanda({ idx, naik: idx < penanda.idx });
+  const atas = penanda.idx * (TINGGI + JARAK);
+  const diHalamanAlat = idx < 0;
+
   return (
-    <aside className="hidden md:flex fixed inset-y-0 left-0 z-40 w-[248px] flex-col gap-7 bg-dongker-600 dark:bg-dongker-800 text-white px-4 py-6">
-      <div className="flex items-center gap-3 px-2">
-        <AppLogo size={44} onDark />
+    <aside className="hidden md:flex fixed inset-y-0 left-0 z-40 w-[248px] flex-col bg-dongker-600 dark:bg-dongker-800 text-white px-3 pt-6 pb-3">
+      <div className="flex items-center gap-3 pl-[7px] pb-7">
+        <AppLogo size={40} onDark />
         <div className="min-w-0">
           <p className="font-extrabold text-[17px] leading-tight tracking-tight">SIP-P2K2</p>
-          <p className="text-xs font-semibold text-dongker-200">Pendamping PKH · Mlati</p>
+          <p className="text-xs font-medium text-dongker-300">Pendamping PKH · Mlati</p>
         </div>
       </div>
 
-      <nav className="flex flex-col gap-1" aria-label="Navigasi utama">
-        {/* eslint-disable-next-line no-unused-vars -- Icon dipakai sebagai komponen JSX */}
-        {NAV.map(({ id, label, Icon }) => {
-          const on = activeTab === id;
-          return (
-            <button key={id} onClick={() => setActiveTab(id)} aria-current={on ? 'page' : undefined}
-              className={`h-11 px-3 rounded-[10px] flex items-center gap-3 text-[15px] transition ${on ? 'bg-white text-dongker-600 font-bold' : 'text-white font-semibold hover:bg-white/10'}`}>
-              <Icon size={19} strokeWidth={on ? 2.4 : 2} className={on ? '' : 'text-dongker-200'} />
-              <span className="flex-1 text-left">{label}</span>
-              {counts[id] != null && <span className={`font-num font-bold text-[15px] tabular-nums ${on ? 'text-gray-500' : 'text-dongker-200'}`}>{counts[id]}</span>}
+      <nav aria-label="Navigasi utama" className={`rel-menu relative ${penanda.naik ? 'naik' : ''}`}
+        style={{ '--atas': `${atas}px`, '--bawah': `${atas + TINGGI}px` }}>
+        <div className="flex flex-col gap-1.5">
+          {NAV_ITEMS.map((item) => (
+            <button key={item.id} type="button" onClick={() => setActiveTab(item.id)} aria-current={activeTab === item.id ? 'page' : undefined}
+              className="h-11 pl-[7px] pr-3 rounded-xl flex items-center gap-2.5 text-[15px] font-semibold text-white hover:bg-white/10 active:bg-white/[0.14] focus-visible:outline-white transition-colors">
+              <span className="w-[30px] h-[30px] flex items-center justify-center text-dongker-200"><item.Icon size={22} /></span>
+              <span className="flex-1 text-left">{item.label}</span>
+              {counts[item.id] != null && <span className="font-num font-semibold text-[17px] tabular-nums text-dongker-200">{counts[item.id]}</span>}
             </button>
-          );
-        })}
+          ))}
+        </div>
+        <div aria-hidden="true" className={`rel-penanda absolute inset-0 pointer-events-none flex flex-col gap-1.5 bg-dongker-500 transition-opacity duration-200 ${diHalamanAlat ? 'opacity-0' : ''}`}>
+          {NAV_ITEMS.map((item) => (
+            <div key={item.id} className="h-11 pl-[7px] pr-3 flex items-center gap-2.5 text-[15px] font-bold">
+              <span className="w-[30px] h-[30px] rounded-[7px] flex items-center justify-center bg-white text-dongker-600"><item.Icon size={22} weight="fill" /></span>
+              <span className="flex-1">{item.label}</span>
+              {counts[item.id] != null && <span className="font-num font-semibold text-[17px] tabular-nums">{counts[item.id]}</span>}
+            </div>
+          ))}
+        </div>
       </nav>
 
       <div className="flex-1" />
 
-      <div className="flex flex-col gap-0.5">
-        <button onClick={onOpenImport} className={tool}>
-          <Upload size={17} /> Import CSV / Excel
-        </button>
-        <button onClick={() => setActiveTab('kelompok')} aria-current={activeTab === 'kelompok' ? 'page' : undefined}
-          className={`${tool} ${activeTab === 'kelompok' ? 'bg-white/15 text-white' : ''}`}>
-          <Layers size={17} /> Kelola kelompok
-        </button>
-        <button onClick={() => { setShowReportConfig(true); setIsConfigOpen(true); setActiveTab('input'); }} className={tool}>
-          <Wrench size={17} /> Konfigurasi laporan
-        </button>
-        <button onClick={() => setActiveTab('data')} aria-current={activeTab === 'data' ? 'page' : undefined}
-          className={`${tool} ${activeTab === 'data' ? 'bg-white/15 text-white' : ''}`}>
-          <DatabaseBackup size={17} /> <span className="flex-1 text-left">Data &amp; cadangan</span>
-          {perluCadangan && <span title="Cadangan sudah lama atau belum ada" className="w-2 h-2 rounded-full bg-sakit-300"><span className="sr-only">Perlu dicadangkan</span></span>}
-        </button>
-      </div>
-
       <div className="relative">
         {user && !user.isAnonymous ? (
-          <button onClick={() => setShowViewMenu(!showViewMenu)} aria-expanded={showViewMenu} className="w-full p-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] flex items-center gap-3 text-left transition">
-            <span className="w-9 h-9 rounded-[10px] bg-white text-dongker-600 font-extrabold flex items-center justify-center shrink-0">{(user.displayName || user.email || 'P').charAt(0).toUpperCase()}</span>
+          <button type="button" onClick={() => setShowViewMenu(!showViewMenu)} aria-haspopup="true" aria-expanded={showViewMenu}
+            title="Alat & pengaturan"
+            className={`w-full h-[60px] px-3 rounded-[14px] flex items-center gap-3 text-left focus-visible:outline-white transition-colors ${showViewMenu || diHalamanAlat ? 'bg-dongker-500' : 'bg-white/[0.08] hover:bg-white/[0.14]'}`}>
+            <span className="w-9 h-9 rounded-lg bg-white text-dongker-600 font-extrabold flex items-center justify-center shrink-0">{(user.displayName || user.email || 'P').charAt(0).toUpperCase()}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold truncate">{user.displayName || 'Pendamping'}</span>
-              <span className={`block text-xs font-semibold truncate ${cloudOffline ? 'text-sakit-300' : 'text-dongker-200'}`}>{cloudOffline ? 'Cloud terputus' : 'Tersinkron'}</span>
+              <span className={`flex items-center gap-1 text-xs font-semibold ${cloudOffline ? 'text-sakit-300' : 'text-dongker-200'}`}>
+                {cloudOffline ? <CloudSlashIcon size={14} weight="fill" /> : <CloudCheckIcon size={14} weight="fill" />}
+                {cloudOffline ? 'Cloud terputus' : 'Tersinkron'}
+              </span>
             </span>
-            <Settings size={17} className="text-dongker-200 shrink-0" />
+            <span className="relative shrink-0 text-dongker-200">
+              <GearSixIcon size={22} />
+              {perluCadangan && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-sakit-300"><span className="sr-only">Data perlu dicadangkan</span></span>}
+            </span>
           </button>
         ) : (
           <div className="flex gap-2">
-            <button onClick={handleLogin} className="flex-1 h-11 rounded-xl bg-white text-dongker-600 font-bold text-sm flex items-center justify-center gap-2">
-              {user?.isAnonymous && <UserX size={16} />}{user?.isAnonymous ? 'Mode Tamu · Login' : 'Login'}
-            </button>
-            <button onClick={() => setShowViewMenu(!showViewMenu)} aria-label="Pengaturan" className="w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"><Settings size={18} /></button>
+            <button type="button" onClick={handleLogin} className="flex-1 h-11 rounded-xl bg-white text-dongker-600 font-bold text-sm flex items-center justify-center">Login</button>
+            <button type="button" onClick={() => setShowViewMenu(!showViewMenu)} aria-label="Alat & pengaturan" aria-expanded={showViewMenu} className="w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"><GearSixIcon size={20} /></button>
           </div>
         )}
         {showViewMenu && (
-          <ViewMenu
-            placement="up" onClose={() => setShowViewMenu(false)}
-            viewSettings={viewSettings} setViewSettings={setViewSettings}
-            isInstallable={isInstallable} handleInstallClick={handleInstallClick} onOpenImport={onOpenImport}
-            setShowReportConfig={setShowReportConfig} setIsConfigOpen={setIsConfigOpen} setActiveTab={setActiveTab}
-            user={user} handleLogout={handleLogout} perluCadangan={perluCadangan}
-          />
+          <ViewMenu placement="up" onClose={() => setShowViewMenu(false)} setActiveTab={setActiveTab} user={user} perluCadangan={perluCadangan} {...menu} />
         )}
       </div>
     </aside>

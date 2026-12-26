@@ -66,6 +66,18 @@
   }
 }
 
+/* Penanda halaman aktif di sidebar: tepi depan bergerak lebih cepat dari tepi belakang,
+   sehingga penanda memanjang lalu menyusul. Posisi (--atas/--bawah) diisi SideRail.jsx. */
+@property --atas { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --bawah { syntax: '<length>'; inherits: true; initial-value: 44px; }
+.rel-menu {
+  --depan: 220ms cubic-bezier(.22, 1, .36, 1);
+  --belakang: 340ms cubic-bezier(.5, 0, .1, 1);
+  transition: --atas var(--belakang), --bawah var(--depan);
+}
+.rel-menu.naik { transition: --atas var(--depan), --bawah var(--belakang); }
+.rel-penanda { clip-path: inset(var(--atas) 0 calc(100% - var(--bawah)) 0 round 12px); }
+
 @layer utilities {
   /* Sembunyikan scrollbar (dipakai slider kartu statistik) */
   .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -79,6 +91,9 @@
 
   /* Ruang aman bawah untuk iPhone/Android gesture bar (PWA) */
   .pb-safe { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+
+  /* Menempel tepat di atas navigasi bawah HP (58px isi + pb-safe) */
+  .atas-nav { bottom: calc(58px + max(0.5rem, env(safe-area-inset-bottom))); }
 }
 
 /* Hormati preferensi pengguna yang mematikan animasi */

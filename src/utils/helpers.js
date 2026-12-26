@@ -197,3 +197,24 @@ export const countArchivedAttendance = (details = []) => {
   }
   return c;
 };
+
+// --- PENULISAN RINGKAS UNTUK LAYAR (tidak pernah ditulis balik ke data) ---
+const URUTAN_KOMPONEN = [['sd', 'SD'], ['smp', 'SMP'], ['sma', 'SMA'], ['hamil', 'Bumil'], ['balita', 'Balita'], ['disabilitas', 'Disabilitas'], ['lansia', 'Lansia']];
+
+/** { sd: 1, balita: 1 } → "1 SD, 1 Balita"; kosong bila tidak ada. Angka & label tak terpisah baris. */
+export const ringkasKomponen = (components) =>
+  URUTAN_KOMPONEN.filter(([k]) => components?.[k]).map(([k, l]) => `${components[k]}\u00a0${l}`).join(', ');
+
+/** Nama yang tersimpan HURUF BESAR semua ditampilkan "Huruf Besar Awal" supaya lebih mudah dibaca. */
+export const namaRapi = (nama = '') => {
+  const teks = String(nama);
+  if (teks !== teks.toUpperCase()) return teks;
+  return teks.toLowerCase().replace(/(^|[^\p{L}'’])(\p{L})/gu, (_, depan, huruf) => depan + huruf.toUpperCase());
+};
+
+/** "Modul X - Sesi 11: Judul" → "Sesi 11: Judul"; format lain hanya dibuang kata "Modul"-nya. */
+export const ringkasMateri = (materi = '') => {
+  const teks = String(materi || '');
+  const potong = teks.indexOf(' - ');
+  return (potong > 0 ? teks.slice(potong + 3) : teks.replace(/^Modul\s+/i, '')).trim();
+};
