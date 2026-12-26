@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Plus, Minus, Check, Loader2, ScanLine, ChevronDown, CircleAlert, CircleCheck } from 'lucide-react';
+import { X, Plus, Minus, Check, Loader2, ScanLine, ChevronDown, CircleAlert, CircleCheck, Trash2 } from 'lucide-react';
 import { COMPONENT_LABELS } from '../../utils/constants';
+import { namaRapi } from '../../utils/helpers';
 import { findSimilarGroups, normGroupName } from '../../utils/importKpm';
 
 const WILAYAH = [['desa', 'Desa/Kelurahan'], ['kecamatan', 'Kecamatan'], ['kabupaten', 'Kabupaten/Kota'], ['provinsi', 'Provinsi']];
@@ -55,8 +56,9 @@ const Judul = ({ children }) => <h4 className="text-[15px] font-extrabold text-g
  * kolomnya, lalu tombol simpan berubah menjadi "Tetap simpan" untuk memastikan.
  * @param onSave (item) => Promise<bool>  false = gagal, isian tetap terbuka
  * @param onScan (file) => Promise<object|null>  hasil baca KTP/KK
+ * @param onHapus () => void  meminta konfirmasi hapus; hanya untuk KPM yang sudah ada
  */
-export default function KpmFormDialog({ item, isNew, data, onSave, onScan, onClose, onSelesai }) {
+export default function KpmFormDialog({ item, isNew, data, onSave, onScan, onClose, onSelesai, onHapus }) {
   const [form, setForm] = useState(() => ({ ...item, group: item.group || (isNew ? '' : 'Umum'), nik: isi(item.nik), noKK: isi(item.noKK), address: isi(item.address), components: item.components || {}, ...Object.fromEntries(WILAYAH.map(([k]) => [k, isi(item[k])])) }));
   const groups = useMemo(() => [...new Set(data.map((d) => d.group).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [data]);
   const [ketikKelompok, setKetikKelompok] = useState(() => groups.length === 0);
@@ -175,7 +177,10 @@ export default function KpmFormDialog({ item, isNew, data, onSave, onScan, onClo
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="kpm-judul" onKeyDown={tekanTombol}
         className="w-full sm:max-w-[640px] h-[94dvh] sm:h-auto sm:max-h-[90dvh] bg-white dark:bg-gray-900 rounded-t-[20px] sm:rounded-[20px] shadow-2xl flex flex-col overflow-hidden outline-none">
         <header className="shrink-0 flex items-center gap-3 pl-5 sm:pl-6 pr-3 sm:pr-4 py-3 border-b border-gray-200 dark:border-gray-700">
-          <h3 id="kpm-judul" className="flex-1 min-w-0 truncate text-lg font-extrabold text-gray-900 dark:text-white">{isNew ? 'Tambah KPM' : 'Ubah data KPM'}</h3>
+          <div className="flex-1 min-w-0">
+            <h3 id="kpm-judul" className="truncate text-lg font-extrabold text-gray-900 dark:text-white">{isNew ? 'Tambah KPM' : 'Ubah data KPM'}</h3>
+            {!isNew && <p className="truncate text-[13px] font-medium text-gray-600 dark:text-gray-400">{namaRapi(item.name)}</p>}
+          </div>
           <button type="button" onClick={tutup} aria-label="Tutup" className="w-11 h-11 rounded-xl flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition"><X size={20} /></button>
         </header>
 
@@ -266,6 +271,12 @@ export default function KpmFormDialog({ item, isNew, data, onSave, onScan, onClo
                 {adaUsulan && <p className="text-[13px] text-gray-600 dark:text-gray-300">Wilayah diisi mengikuti anggota lain di {form.group}. Ubah bila berbeda.</p>}
               </div>
             </section>
+
+            {!isNew && onHapus && (
+              <div className="pt-3.5 border-t border-gray-200 dark:border-gray-700">
+                <button type="button" onClick={onHapus} disabled={!!proses} className="h-11 px-3 -ml-3 rounded-xl flex items-center gap-2 text-sm font-bold text-alfa-600 dark:text-alfa-400 hover:bg-alfa-50 dark:hover:bg-alfa-950 transition disabled:opacity-50"><Trash2 size={18} /> Hapus data KPM ini</button>
+              </div>
+            )}
           </div>
 
           <footer className="shrink-0 px-5 sm:px-6 pt-3 pb-[max(env(safe-area-inset-bottom),16px)] border-t border-gray-200 dark:border-gray-700">

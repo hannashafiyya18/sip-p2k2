@@ -34,13 +34,13 @@ export default function StatusKehadiran({ nama, status, onPilih, lebar }) {
     );
   }
   return (
-    <div role="group" aria-label={`Kehadiran ${nama}`} className="shrink-0 flex gap-2">
+    <div role="group" aria-label={`Kehadiran ${nama}`} className="shrink-0 flex gap-1.5">
       {ATTENDANCE_STATUSES.map((s) => {
         const aktif = status === s;
         const { Icon, latar } = GAYA[s];
         return (
           <button key={s} type="button" onClick={() => onPilih(s)} aria-pressed={aktif} aria-label={ATTENDANCE_LABELS[s]} title={judul(s)}
-            className="relative w-[46px] h-[46px] rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-[15px] font-bold flex items-center justify-center active:scale-90 transition-transform">
+            className="relative w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-[15px] font-bold flex items-center justify-center active:scale-90 transition-transform">
             <span aria-hidden="true">{ATTENDANCE_SHORT[s]}</span>
             <span aria-hidden="true" className={`absolute inset-0 rounded-full flex items-center justify-center transition duration-200 ease-out ${latar} ${ISI} ${aktif ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}>
               <Icon size={20} weight="bold" />
