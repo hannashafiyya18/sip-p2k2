@@ -153,7 +153,8 @@ export default function EditRiwayatDialog({ sesi, detailAwal, metaAwal, muatFoto
     if (menyimpan) return;
     setMauTutup(false);
     setMenyimpan(true);
-    await onSimpan({ details, meta, fotoBelumTermuat: statusFoto !== 'siap' });
+    const tersimpan = await onSimpan({ details, meta, fotoBelumTermuat: statusFoto !== 'siap' });
+    if (tersimpan === false) setMenyimpan(false);
   };
   const tutup = () => { if (perubahan.length && !menyimpan) setMauTutup(true); else onTutup(); };
 

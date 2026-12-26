@@ -16,6 +16,7 @@ import { AID_VALUES, PKH_MODULES, INITIAL_DATA, DEFAULT_CONFIG, STORAGE_KEY_DATA
 import { calculateTotalAid, sanitizeForFirestore, compressImage, safeSetItem, stripHeavyHistoryFields, deriveUnderstanding, findDuplicateKpm, workingStatus, archivedStatus, withAttendance, countAttendance, isAttendanceStatus, namaRapi } from './utils/helpers';
 import { exportGraduationLetter, exportSemesterPDF, exportLaporanBulananPDF, exportAbsensiPDF, exportPemantauanSesiPDF } from './utils/pdfGenerator';
 import { muatFotoSesi, muatBanyakFotoSesi, ingatFotoSesi, lupakanFotoSesi } from './utils/historyMedia';
+import { SEMUA, tanggalLokal, tanggalPanjang } from './utils/riwayat';
 import { buildRekapKecamatan, rekapRowValues, downloadRekapXLSX } from './utils/rekapGenerator';
 
 // --- IMPORT KOMPONEN UI ---
@@ -79,28 +80,11 @@ export default function App() {
   const [autoAssess, setAutoAssess] = useState(() => { try { return localStorage.getItem(STORAGE_KEY_AUTO_ASSESS) !== 'false'; } catch { return true; } });
   
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState(null);
-  const [semesterYear, setSemesterYear] = useState(new Date().getFullYear());
-  const [selectedSemester, setSelectedSemester] = useState(1);
-  const [semesterGroup, setSemesterGroup] = useState("Semua Kelompok");
-  const [bulananMonth, setBulananMonth] = useState(new Date().getMonth());
-  const [bulananYear, setBulananYear] = useState(new Date().getFullYear());
-  const [bulananGroup, setBulananGroup] = useState("Semua Kelompok");
-  const [showBulananMonthModal, setShowBulananMonthModal] = useState(false);
-  const [showBulananGroupModal, setShowBulananGroupModal] = useState(false);
-  const [bulananGroupSearchTerm, setBulananGroupSearchTerm] = useState("");
-  const [showSemesterModal, setShowSemesterModal] = useState(false);
-  const [showSemesterGroupModal, setShowSemesterGroupModal] = useState(false);
-  const [semesterGroupSearchTerm, setSemesterGroupSearchTerm] = useState("");
-  const [isLaporanBulananOpen, setIsLaporanBulananOpen] = useState(false);
-  const [isLaporanSemesterOpen, setIsLaporanSemesterOpen] = useState(false);
-  const [isRekapOpen, setIsRekapOpen] = useState(false);
-  const [rekapMonth, setRekapMonth] = useState(new Date().getMonth());
-  const [rekapYear, setRekapYear] = useState(new Date().getFullYear());
-  const [showRekapMonthModal, setShowRekapMonthModal] = useState(false);
-  const [rekapPreview, setRekapPreview] = useState(null); // hasil buildRekapKecamatan + koreksi manual pengguna
+  // Pilihan di "Cetak laporan" (Riwayat); bulan & tahunnya mengikuti bulan yang sedang dibuka.
+  const [laporan, setLaporan] = useState(() => { const d = new Date(); return { bulan: d.getMonth(), tahun: d.getFullYear(), semester: d.getMonth() < 6 ? 1 : 2, kelompok: SEMUA }; });
   const [editingHistory, setEditingHistory] = useState(null); // { sesi, details, meta }
   const [historyFilterYear, setHistoryFilterYear] = useState(new Date().getFullYear());
-  const [historyFilterMonth, setHistoryFilterMonth] = useState('all'); 
+  const [historyFilterMonth, setHistoryFilterMonth] = useState(() => new Date().getMonth()); // 0–11 | 'all'
   const [historyFilterGroup, setHistoryFilterGroup] = useState('Semua Kelompok');
   const [showHistoryGroupFilter, setShowHistoryGroupFilter] = useState(false);
   const [historyGroupSearchTerm, setHistoryGroupSearchTerm] = useState("");
@@ -253,36 +237,35 @@ export default function App() {
       setSelectedModule("");
     }
   }, [selectedGroup, groupConfigs]); 
-  const filteredHistory = useMemo(() => {
-      if (!Array.isArray(history)) return [];
-      return history.filter(h => {
-          if (!h || !h.date) return false;
-          const hDate = new Date(h.date); const matchYear = hDate.getFullYear() === parseInt(historyFilterYear); const matchMonth = historyFilterMonth === 'all' || hDate.getMonth() === parseInt(historyFilterMonth); const matchGroup = historyFilterGroup === 'Semua Kelompok' || h.groupName === historyFilterGroup;
-          return matchYear && matchMonth && matchGroup;
-      });
-  }, [history, historyFilterYear, historyFilterMonth, historyFilterGroup]);
+  const filteredHistory = useMemo(() => (Array.isArray(history) ? history : []).filter(h => {
+      const d = h?.date && tanggalLokal(h.date);
+      return d && d.getFullYear() === historyFilterYear
+        && (historyFilterMonth === 'all' || d.getMonth() === historyFilterMonth)
+        && (historyFilterGroup === SEMUA || h.groupName === historyFilterGroup);
+  }), [history, historyFilterYear, historyFilterMonth, historyFilterGroup]);
 
   // Capaian input P2K2: silangkan daftar kelompok (dari data KPM) dengan riwayat sesi,
   // untuk memetakan kelompok mana yang sudah/belum diinput pada periode terpilih.
   // Sengaja mengabaikan historyFilterGroup: panel ini soal cakupan SELURUH kelompok.
   const historyCoverage = useMemo(() => {
     const allGroups = dynamicGroups.filter(g => g !== "Semua Kelompok");
-    const year = parseInt(historyFilterYear);
-    if (allGroups.length === 0 || !Number.isFinite(year)) return null;
+    const year = historyFilterYear;
+    if (allGroups.length === 0) return null;
 
-    const sesiTahunIni = (Array.isArray(history) ? history : []).filter(h => {
-      if (!h?.date) return false;
-      const d = new Date(h.date);
-      return !isNaN(d) && d.getFullYear() === year;
+    // Hanya kelompok yang masih ada di data KPM, supaya angka bulan sama dengan rinciannya.
+    const dikenal = new Set(allGroups);
+    const sesiTahunIni = (Array.isArray(history) ? history : []).flatMap(h => {
+      const d = h?.date && dikenal.has(h.groupName) && tanggalLokal(h.date);
+      return d && d.getFullYear() === year ? [{ group: h.groupName, date: h.date, m: d.getMonth() }] : [];
     });
 
     const now = new Date();
     const belumWaktunya = (m) => year > now.getFullYear() || (year === now.getFullYear() && m > now.getMonth());
 
-    // Ringkasan per bulan — dipakai kalender 12 bulan di kepala Riwayat (kedua mode).
+    // Ringkasan per bulan — dipakai deret bulan di Riwayat (kedua mode).
     const perBulan = Array.from({ length: 12 }, (_, m) => ({
       bulan: m,
-      jumlah: new Set(sesiTahunIni.filter(h => new Date(h.date).getMonth() === m).map(h => h.groupName)).size,
+      jumlah: new Set(sesiTahunIni.filter(h => h.m === m).map(h => h.group)).size,
       belumWaktunya: belumWaktunya(m),
     }));
     if (historyFilterMonth === 'all') {
@@ -290,13 +273,13 @@ export default function App() {
       return { mode: 'tahun', total: allGroups.length, perBulan, year };
     }
 
-    const bulan = parseInt(historyFilterMonth);
+    const bulan = historyFilterMonth;
     // Satu kelompok bisa punya >1 sesi sebulan; ambil tanggal terakhirnya saja.
     const tanggalPerKelompok = new Map();
     for (const h of sesiTahunIni) {
-      if (new Date(h.date).getMonth() !== bulan) continue;
-      const prev = tanggalPerKelompok.get(h.groupName);
-      if (!prev || new Date(h.date) > new Date(prev)) tanggalPerKelompok.set(h.groupName, h.date);
+      if (h.m !== bulan) continue;
+      const prev = tanggalPerKelompok.get(h.group);
+      if (!prev || h.date > prev) tanggalPerKelompok.set(h.group, h.date);
     }
     return {
       mode: 'bulan',
@@ -309,6 +292,8 @@ export default function App() {
       belum: allGroups.filter(g => !tanggalPerKelompok.has(g)),
     };
   }, [dynamicGroups, history, historyFilterYear, historyFilterMonth]);
+
+  const daftarKelompok = useMemo(() => dynamicGroups.filter(g => g !== SEMUA), [dynamicGroups]);
 
   // Dari chip "belum diinput" -> langsung ke tab Input dengan kelompok itu terpilih.
   const handleInputKelompok = (group) => {
@@ -660,10 +645,10 @@ export default function App() {
   });
   // Aksi seluruh-data hanya boleh jalan saat cloud tersambung: saat offline daftar di layar bisa
   // usang, dan kiriman Firestore menggantung tanpa kabar gagal.
-  const cloudSiap = () => {
+  const cloudSiap = (pesan = "Aksi ini mengubah seluruh data, jadi harus tersambung ke internet. Coba lagi setelah koneksi pulih.") => {
     if (!(user && db)) return true;
     if (cloudLoaded && !cloudOffline && navigator.onLine) return true;
-    showAlert("Tidak Ada Koneksi", "Aksi ini mengubah seluruh data, jadi harus tersambung ke internet. Coba lagi setelah koneksi pulih.");
+    showAlert("Tidak Ada Koneksi", pesan);
     return false;
   };
   // Dipanggil dari halaman Data & cadangan setelah pendamping mengetik kata konfirmasi.
@@ -689,7 +674,7 @@ export default function App() {
     } finally { setSibukData(null); }
   };
 
-  const handleDeleteHistory = async (id) => { showConfirm("Hapus Riwayat", "Data ini akan dihapus permanen. Lanjutkan?", async () => {
+  const handleDeleteHistory = ({ id, groupName, date }) => { showConfirm("Hapus Sesi Ini?", `Sesi ${groupName}, ${tanggalPanjang(date)}, akan dihapus permanen beserta fotonya.`, async () => {
     try {
       if (user && db) {
         await deleteDoc(doc(db, `artifacts/${appId}/users/${user.uid}/history`, String(id)));
@@ -704,30 +689,34 @@ export default function App() {
     }
   }); };
 
-  // Hapus beberapa sesi sekaligus (mode "Pilih" di tab Riwayat). Konfirmasi di sini supaya
-  // teksnya ikut jumlah terakhir; dokumen foto ikut dibersihkan.
-  const handleDeleteManyHistory = (ids) => {
+  // Hapus beberapa sesi sekaligus (mode "Pilih" di Riwayat). Sesi baru hilang dari layar setelah
+  // benar-benar terhapus di akun; `selesai` dipanggil hanya bila semuanya berhasil.
+  const handleDeleteManyHistory = (ids, selesai) => {
     const daftar = [...new Set((ids || []).map(String))];
-    if (!daftar.length) return;
-    showConfirm("Hapus Sesi Terpilih?", `${daftar.length} sesi akan dihapus permanen, termasuk fotonya. Lanjutkan?`, async () => {
-      const set = new Set(daftar);
-      daftar.forEach(lupakanFotoSesi);
-      setHistory(prev => prev.filter(h => !set.has(String(h.id))));
-      if (user && db) {
-        try {
-          const batch = writeBatch(db);
-          daftar.forEach(id => {
-            batch.delete(doc(db, `artifacts/${appId}/users/${user.uid}/history`, id));
-            batch.delete(doc(db, `artifacts/${appId}/users/${user.uid}/history_media`, id));
-          });
-          await batch.commit();
-          showToast(`${daftar.length} sesi dihapus`);
-        } catch (e) {
-          console.error("Hapus massal gagal", e);
-          showAlert("Sebagian Gagal", "Beberapa sesi mungkin belum terhapus dari akun. Muat ulang lalu coba lagi.");
+    if (!daftar.length || !cloudSiap("Menghapus sesi harus tersambung ke internet. Coba lagi setelah koneksi pulih.")) return;
+    showConfirm(`Hapus ${daftar.length} Sesi?`, `${daftar.length} sesi yang dipilih akan dihapus permanen beserta fotonya.`, async () => {
+      const terhapus = new Set();
+      try {
+        // Firestore membatasi 500 operasi per batch; tiap sesi butuh dua (sesi + foto).
+        for (let i = 0; i < daftar.length; i += 200) {
+          const bagian = daftar.slice(i, i + 200);
+          if (user && db) {
+            const batch = writeBatch(db);
+            bagian.forEach(id => {
+              batch.delete(doc(db, `artifacts/${appId}/users/${user.uid}/history`, id));
+              batch.delete(doc(db, `artifacts/${appId}/users/${user.uid}/history_media`, id));
+            });
+            await batch.commit();
+          }
+          bagian.forEach(id => { terhapus.add(id); lupakanFotoSesi(id); });
         }
-      } else { showToast(`${daftar.length} sesi dihapus (lokal)`); }
-    }, 'warning');
+      } catch (e) {
+        console.error("Hapus massal gagal", e?.code || e?.message);
+        showAlert("Penghapusan Belum Tuntas", `${terhapus.size} dari ${daftar.length} sesi terhapus. Periksa koneksi, lalu ulangi untuk sisanya.`);
+      }
+      setHistory(prev => prev.filter(h => !terhapus.has(String(h.id))));
+      if (terhapus.size === daftar.length) { selesai?.(); showToast(`${daftar.length} sesi dihapus`); }
+    });
   };
 
   // --- EXPORT SIKS-NG & IMPOR HASIL BOT (p2k2-siks-bot) ---
@@ -901,15 +890,23 @@ export default function App() {
                       await setDoc(doc(db, `artifacts/${appId}/users/${user.uid}/history_media`, String(updatedHistoryItem.id)), sanitizeForFirestore({ id: updatedHistoryItem.id, fotoKegiatan: foto, savedAt: new Date().toLocaleString() }));
                   } else {
                       lupakanFotoSesi(updatedHistoryItem.id);   // foto memang dihapus pendamping
+                      await deleteDoc(doc(db, `artifacts/${appId}/users/${user.uid}/history_media`, String(updatedHistoryItem.id)));
                   }
               } else {
                   // Sesi lama: biarkan apa adanya (fotonya masih menempel di dokumennya).
                   await setDoc(histRef, sanitizeForFirestore(updatedHistoryItem));
               }
               showToast("Perubahan Riwayat Disimpan");
-          } catch (e) { console.error("Update History Error", e); showAlert("Error", "Gagal menyimpan perubahan ke database."); }
+          } catch (e) {
+              // Jendela ubah sesi tetap terbuka supaya ketikan pendamping tidak hilang.
+              console.error("Update History Error", e?.code || e?.message);
+              setHistory(prev => prev.map(h => h.id === sesi.id ? sesi : h));
+              showAlert("Perubahan Belum Tersimpan", "Koneksi ke akun gagal. Perubahan masih ada di layar ini, coba simpan lagi.");
+              return false;
+          }
       } else { showToast("Perubahan Riwayat Disimpan (Lokal)"); }
       setEditingHistory(null);
+      return true;
   };
 
   const handleProposeGraduation = (item) => { if (item.graduationStatus) { showToast("KPM sudah dalam daftar usulan graduasi."); return; } updateKpmItem({ ...item, graduationStatus: 'proposed' }); showToast("Berhasil diusulkan graduasi"); };
@@ -969,34 +966,24 @@ export default function App() {
   // Tahap 4: sesi yang sukses diinput bot otomatis ditandai "Sudah SIKS" (tanpa impor file).
   const sinkronSudahSiks = useSinkronSudahSiks(history, (cocok) => tandaiSudahSiks(cocok, 'dari bot SIKS'));
   const generateGraduationLetter = (kpm) => exportGraduationLetter({ kpm, currentConfig, setIsGeneratingPDF, showAlert, showToast });
-  const generateSemesterPDF = (action = 'download') => exportSemesterPDF({ action, history, data, semesterYear, selectedSemester, semesterGroup, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl });
-  const generateLaporanBulananPDF = (action = 'download') => exportLaporanBulananPDF({ action, history, bulananYear, bulananMonth, bulananGroup, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl, loadPhoto: muatFoto });
+  const generateSemesterPDF = (action = 'download') => exportSemesterPDF({ action, history, data, semesterYear: laporan.tahun, selectedSemester: laporan.semester, semesterGroup: laporan.kelompok, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl });
+  const generateLaporanBulananPDF = (action = 'download') => exportLaporanBulananPDF({ action, history, bulananYear: laporan.tahun, bulananMonth: laporan.bulan, bulananGroup: laporan.kelompok, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl, loadPhoto: muatFoto });
   const generateAbsensiPDF = (action = 'download') => exportAbsensiPDF({ action, data, selectedGroup, groupConfigs, currentConfig, setIsGeneratingPDF, showAlert, setPdfPreviewUrl });
 
   // --- REKAP KECAMATAN (EXCEL) ---
-  // Hitung angka rekap bulan terpilih dari Riwayat, tampilkan dulu untuk dikoreksi (materi/alasan dll), baru diunduh/disalin.
-  const handleBuildRekap = () => {
-    const r = buildRekapKecamatan({ history, data, currentConfig, month: rekapMonth, year: rekapYear });
-    if (!r) {
-      showAlert("Belum Ada Sesi Bulan Ini", `Tidak ada sesi ${['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'][rekapMonth]} ${rekapYear} di Riwayat. Rekap dihitung dari sesi yang sudah diarsipkan — selesaikan pertemuan lalu tekan "Selesai & Reset" di tab Input terlebih dahulu.`);
-      return;
-    }
-    setRekapPreview(r);
-  };
-  const handleRekapField = (field, value) => setRekapPreview(prev => prev ? { ...prev, [field]: value } : prev);
-  const handleCopyRekap = async () => {
-    if (!rekapPreview) return;
+  // Angkanya dihitung dari Riwayat; materi, alasan, dll. dikoreksi dulu di panel Cetak laporan.
+  const hitungRekap = useCallback((month, year) => buildRekapKecamatan({ history, data, currentConfig, month, year }), [history, data, currentConfig]);
+  const handleCopyRekap = async (rekap) => {
     try {
-      await navigator.clipboard.writeText(rekapRowValues(rekapPreview).join('\t'));
+      await navigator.clipboard.writeText(rekapRowValues(rekap).join('\t'));
       showToast("Angka rekap disalin — tempel di baris Anda pada kolom Kecamatan");
     } catch {
       showAlert("Gagal Menyalin", "Browser menolak akses clipboard. Salin angka secara manual dari tampilan ini.");
     }
   };
-  const handleDownloadRekap = async () => {
-    if (!rekapPreview) return;
+  const handleDownloadRekap = async (rekap) => {
     try {
-      await downloadRekapXLSX(rekapPreview);
+      await downloadRekapXLSX(rekap);
       showToast("File Excel rekap berhasil diunduh");
     } catch (e) {
       console.error("Rekap XLSX error", e);
@@ -1097,7 +1084,8 @@ export default function App() {
           const n = await reassignKpmGroups(dataRef.current.filter(k => k.group === from).map(k => ({ id: k.id, to: target })));
           const h = includeHistory ? await renameGroupInHistory(from, target) : 0;
           moveGroupConfig(from, target);
-          [setSelectedGroup, setSelectedGroupJurnal, setHistoryFilterGroup, setSemesterGroup, setBulananGroup].forEach(set => set(g => (g === from ? target : g)));
+          [setSelectedGroup, setSelectedGroupJurnal, setHistoryFilterGroup].forEach(set => set(g => (g === from ? target : g)));
+          setLaporan(l => (l.kelompok === from ? { ...l, kelompok: target } : l));
           showToast(`${n} KPM kini di "${target}"${h ? ` · ${h} sesi Riwayat ikut diganti` : ''}`);
           return true;
       } catch (e) {
@@ -1285,6 +1273,16 @@ export default function App() {
      return newHist;
   };
 
+  // Setelah disimpan, Riwayat dibuka pada bulan sesinya supaya sesi itu langsung terlihat.
+  const bukaRiwayatBulan = (tanggal) => {
+     const d = tanggalLokal(tanggal);
+     if (d) {
+         setHistoryFilterYear(d.getFullYear()); setHistoryFilterMonth(d.getMonth()); setHistoryFilterGroup(SEMUA);
+         setLaporan(l => ({ ...l, bulan: d.getMonth(), tahun: d.getFullYear(), semester: d.getMonth() < 6 ? 1 : 2 }));
+     }
+     setActiveTab('history');
+  };
+
   const handleArchiveSession = async () => {
      if(filteredData.length===0) return;
 
@@ -1304,7 +1302,7 @@ export default function App() {
              `Sesi pertemuan untuk kelompok "${groupName}" dengan modul "${currentConfig.materi || 'Tanpa Modul'}" pada bulan ini sudah ada di Riwayat.\n\nSimpan lagi dan buat data ganda?`,
              async () => {
                  await performArchive(filteredData, selectedGroup, currentConfig);
-                 closeModal(); setActiveTab('history'); showToast("Sesi Disimpan & Data Direset");
+                 closeModal(); bukaRiwayatBulan(currentConfig.tanggal); showToast("Sesi Disimpan & Data Direset");
              },
              'warning'
          );
@@ -1314,7 +1312,7 @@ export default function App() {
      showConfirm("Selesai & Reset Sesi?", `Simpan ${filteredData.length} data ke Riwayat, lalu RESET ceklis kehadiran agar kosong untuk bulan depan?`,
          async () => {
              await performArchive(filteredData, selectedGroup, currentConfig);
-             closeModal(); setActiveTab('history'); showToast("Sesi Disimpan & Data Direset");
+             closeModal(); bukaRiwayatBulan(currentConfig.tanggal); showToast("Sesi Disimpan & Data Direset");
          },
          'primary'
      );
@@ -1675,8 +1673,8 @@ export default function App() {
     user, handleLogin, handleLogout, perluCadangan,
     ketCadangan: umurCad === null ? 'Belum pernah dicadangkan' : `Terakhir ${umurCad} hari lalu`,
   };
-  // Input & Jurnal mengatur kepala dan tata letaknya sendiri (panel kanan di laptop).
-  const kepalaSendiri = activeTab === 'input' || activeTab === 'jurnal';
+  // Input, Jurnal & Riwayat mengatur kepala dan tata letaknya sendiri (panel kanan di laptop).
+  const kepalaSendiri = ['input', 'jurnal', 'history'].includes(activeTab);
   const menuHp = <TombolMenu {...propsMenu} onTambahKpm={() => handleAddKPM()} />;
   const peringatanCloud = cloudOffline && (
     <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
@@ -1751,20 +1749,16 @@ export default function App() {
 
         {activeTab === 'history' && (
             <HistoryTab
-              isLaporanBulananOpen={isLaporanBulananOpen} setIsLaporanBulananOpen={setIsLaporanBulananOpen} setShowBulananMonthModal={setShowBulananMonthModal}
-              bulananMonth={bulananMonth} bulananYear={bulananYear} setBulananYear={setBulananYear} setShowBulananGroupModal={setShowBulananGroupModal}
-              bulananGroup={bulananGroup} generateLaporanBulananPDF={generateLaporanBulananPDF} isGeneratingPDF={isGeneratingPDF}
-              isLaporanSemesterOpen={isLaporanSemesterOpen} setIsLaporanSemesterOpen={setIsLaporanSemesterOpen} setShowSemesterModal={setShowSemesterModal}
-              selectedSemester={selectedSemester} semesterYear={semesterYear} setSemesterYear={setSemesterYear} setShowSemesterGroupModal={setShowSemesterGroupModal}
-              semesterGroup={semesterGroup} generateSemesterPDF={generateSemesterPDF} filteredHistory={filteredHistory} setShowHistoryGroupFilter={setShowHistoryGroupFilter}
-              historyFilterGroup={historyFilterGroup} historyFilterYear={historyFilterYear} setHistoryFilterYear={setHistoryFilterYear}
-              historyFilterMonth={historyFilterMonth} setHistoryFilterMonth={setHistoryFilterMonth} textColor={textColor} cardColor={cardColor}
-              handleEditHistory={handleEditHistory} handleDeleteHistory={handleDeleteHistory}
-              onInputSiks={openExportSiks} onImportSiksResult={handleImportSiksResult} loadPhoto={muatFoto}
-              onDeleteMany={handleDeleteManyHistory} onKirimSiks={setKirimSiksIds}
-              isRekapOpen={isRekapOpen} setIsRekapOpen={setIsRekapOpen} rekapMonth={rekapMonth} rekapYear={rekapYear}
-              setRekapYear={setRekapYear} setShowRekapMonthModal={setShowRekapMonthModal} handleBuildRekap={handleBuildRekap}
-              historyCoverage={historyCoverage} handleInputKelompok={handleInputKelompok}
+              menu={menuHp} peringatan={peringatanCloud} isCompact={isCompact} memuat={!!(user && db) && !cloudLoaded && !cloudOffline}
+              history={history} filteredHistory={filteredHistory} capaian={historyCoverage} daftarKelompok={daftarKelompok}
+              tahun={historyFilterYear} setTahun={setHistoryFilterYear} bulan={historyFilterMonth} setBulan={setHistoryFilterMonth}
+              kelompok={historyFilterGroup} setKelompok={setHistoryFilterGroup} setShowGroupFilter={setShowHistoryGroupFilter}
+              laporan={laporan} setLaporan={setLaporan} isGeneratingPDF={isGeneratingPDF}
+              cetakBulanan={generateLaporanBulananPDF} cetakSemester={generateSemesterPDF}
+              hitungRekap={hitungRekap} salinRekap={handleCopyRekap} unduhRekap={handleDownloadRekap}
+              onInput={handleInputKelompok} onBukaInput={() => setActiveTab('input')}
+              onUbah={handleEditHistory} onHapus={handleDeleteHistory} onHapusBanyak={handleDeleteManyHistory}
+              onInputSiks={openExportSiks} onImporBot={handleImportSiksResult} onKirimBot={setKirimSiksIds} loadPhoto={muatFoto}
             />
         )}
       </main>
@@ -1991,174 +1985,11 @@ export default function App() {
         </div>
       )}
 
-      {showBulananMonthModal && (
-        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-            <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 space-y-4">
-                <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-lg dark:text-white">Pilih Bulan</h3>
-                    <button onClick={()=>setShowBulananMonthModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full dark:text-white"><X size={18}/></button>
-                </div>
-                <div className="grid grid-cols-3 gap-2 max-h-[50vh] overflow-y-auto p-1">
-                    {['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'].map((mName, idx) => (
-                        <button key={mName} onClick={() => { setBulananMonth(idx); setShowBulananMonthModal(false); }} className={`p-3 rounded-xl font-bold text-xs transition border ${bulananMonth === idx ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800' : 'hover:bg-gray-50 border-gray-100 dark:border-gray-700 dark:hover:bg-gray-700 dark:text-gray-300'}`}>
-                            {mName}
-                        </button>
-                    ))}
-                </div>
-            </div>
-        </div>
-      )}
-
-      {showBulananGroupModal && (
-        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-            <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 space-y-4">
-                <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-lg dark:text-white">Pilih Kelompok (Bulanan)</h3>
-                    <button onClick={()=>setShowBulananGroupModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full dark:text-white"><X size={18}/></button>
-                </div>
-                <div className="bg-gray-100 dark:bg-gray-900 p-3 rounded-xl flex items-center gap-2">
-                    <Search size={18} className="text-gray-400"/>
-                    <input type="text" autoFocus placeholder="Cari Kelompok..." value={bulananGroupSearchTerm} onChange={e=>setBulananGroupSearchTerm(e.target.value)} className="bg-transparent w-full outline-none text-sm dark:text-white"/>
-                </div>
-                <div className="max-h-[50vh] overflow-y-auto space-y-1">
-                    {dynamicGroups.filter(g=>g.toLowerCase().includes(bulananGroupSearchTerm.toLowerCase())).map(g => (
-                        <button key={g} onClick={() => { setBulananGroup(g); setShowBulananGroupModal(false); }} className={`w-full p-4 rounded-xl text-left font-bold text-sm flex justify-between items-center ${bulananGroup === g ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30' : 'hover:bg-gray-50 dark:hover:bg-gray-700 dark:text-gray-300'}`}>
-                            {g} {bulananGroup === g && <Check size={16}/>}
-                        </button>
-                    ))}
-                </div>
-            </div>
-        </div>
-      )}
-
-      {showRekapMonthModal && (
-        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-            <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 space-y-4">
-                <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-lg dark:text-white">Pilih Bulan Rekap</h3>
-                    <button onClick={()=>setShowRekapMonthModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full dark:text-white"><X size={18}/></button>
-                </div>
-                <div className="grid grid-cols-3 gap-2 max-h-[50vh] overflow-y-auto p-1">
-                    {['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'].map((mName, idx) => (
-                        <button key={mName} onClick={() => { setRekapMonth(idx); setShowRekapMonthModal(false); }} className={`p-3 rounded-xl font-bold text-xs transition border ${rekapMonth === idx ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800' : 'hover:bg-gray-50 border-gray-100 dark:border-gray-700 dark:hover:bg-gray-700 dark:text-gray-300'}`}>
-                            {mName}
-                        </button>
-                    ))}
-                </div>
-            </div>
-        </div>
-      )}
-
-      {rekapPreview && (
-        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-200">
-            <div className="bg-white dark:bg-gray-800 w-full sm:max-w-lg max-h-[92vh] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-10 duration-200">
-                <div className="p-5 pb-4 border-b border-gray-100 dark:border-gray-700 shrink-0 flex items-center gap-3">
-                    <div className="w-11 h-11 bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400 rounded-xl flex items-center justify-center shrink-0"><FileSpreadsheet size={22}/></div>
-                    <div className="flex-1 min-w-0">
-                        <h3 className="font-bold text-lg dark:text-white leading-tight">Rekap Kecamatan P2K2</h3>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{rekapPreview.bulanLabel} — periksa & koreksi sebelum diunduh</p>
-                    </div>
-                    <button onClick={() => setRekapPreview(null)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0"><X size={18} className="dark:text-gray-300"/></button>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
-                    {rekapPreview.adaKelompokMultiSesi && (
-                        <p className="text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900 rounded-lg px-3 py-2">Ada kelompok dengan lebih dari satu sesi bulan ini — dipakai sesi terbaru per kelompok agar KPM tidak terhitung dobel.</p>
-                    )}
-                    <div className="grid grid-cols-3 gap-2">
-                        {[
-                            ['Kelompok', `${rekapPreview.kelompokTerrealisasi}/${rekapPreview.totalKelompok}`, 'terrealisasi'],
-                            ['Total KPM', rekapPreview.totalKPM, 'dampingan'],
-                            ['Hadir', rekapPreview.hadir, `${rekapPreview.tidakHadir} tidak hadir`],
-                        ].map(([lbl, val, sub]) => (
-                            <div key={lbl} className="p-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 text-center">
-                                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">{lbl}</p>
-                                <p className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">{val}</p>
-                                <p className="text-xs text-gray-400">{sub}</p>
-                            </div>
-                        ))}
-                    </div>
-                    <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Pengetahuan &amp; Pemahaman</p>
-                        <div className="grid grid-cols-4 gap-2">
-                            {[['Kurang', rekapPreview.kurang], ['Baik', rekapPreview.baik], ['Sangat Baik', rekapPreview.sangatBaik], ['Tdk Dinilai', rekapPreview.tidakDapatDinilai]].map(([lbl, val]) => (
-                                <div key={lbl} className="p-2 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-700 text-center">
-                                    <p className="text-base font-bold text-gray-900 dark:text-white tabular-nums">{val}</p>
-                                    <p className="text-xs text-gray-400 leading-tight">{lbl}</p>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-3">
-                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Kecamatan</label><input type="text" value={rekapPreview.kecamatan} onChange={e=>handleRekapField('kecamatan', e.target.value)} placeholder="Nama kecamatan..." className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
-                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Kabupaten/Kota</label><input type="text" value={rekapPreview.kabupaten} onChange={e=>handleRekapField('kabupaten', e.target.value)} placeholder="Contoh: Kab. Sleman" className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
-                        </div>
-                        <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Materi <span className="normal-case font-normal">· gabungan semua sesi, boleh diringkas</span></label><textarea value={rekapPreview.materi} onChange={e=>handleRekapField('materi', e.target.value)} rows={2} className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white resize-none"/></div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Pemateri</label><input type="text" value={rekapPreview.pemateri} onChange={e=>handleRekapField('pemateri', e.target.value)} className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
-                            <div><label className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-1">Alasan Jika Tidak Melaksanakan</label><input type="text" value={rekapPreview.alasan} onChange={e=>handleRekapField('alasan', e.target.value)} placeholder="Kosongkan jika terlaksana" className="w-full text-xs p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500 dark:text-white"/></div>
-                        </div>
-                        <p className="text-xs text-gray-400 dark:text-gray-500">Pendamping: <span className="font-bold">{rekapPreview.pendamping || '-'}</span> · ubah lewat Konfigurasi &gt; Identitas &amp; Kop.</p>
-                    </div>
-                </div>
-
-                <div className="p-4 border-t border-gray-100 dark:border-gray-700 shrink-0 flex gap-2">
-                    <button onClick={handleCopyRekap} className="flex-1 py-3 rounded-xl font-bold text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 active:scale-[0.98] transition flex items-center justify-center gap-1.5"><Copy size={14}/> Salin Angka</button>
-                    <button onClick={handleDownloadRekap} className="flex-[1.4] py-3 rounded-xl font-bold text-xs bg-dongker-600 text-white hover:bg-dongker-700 active:scale-[0.98] transition flex items-center justify-center gap-1.5"><Download size={14}/> Unduh Excel</button>
-                </div>
-            </div>
-        </div>
-      )}
-
-      {showSemesterModal && (
-        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-            <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 space-y-4">
-                <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-lg dark:text-white">Pilih Semester</h3>
-                    <button onClick={()=>setShowSemesterModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full dark:text-white"><X size={18}/></button>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                    {[
-                        { val: 1, label: "Semester I (Jan - Jun)" },
-                        { val: 2, label: "Semester II (Jul - Des)" }
-                    ].map(sem => (
-                        <button key={sem.val} onClick={() => { setSelectedSemester(sem.val); setShowSemesterModal(false); }} className={`p-4 rounded-xl font-bold text-sm text-center transition border ${selectedSemester === sem.val ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400' : 'hover:bg-gray-50 border-gray-100 dark:border-gray-700 dark:text-gray-300'}`}>
-                            {sem.label}
-                        </button>
-                    ))}
-                </div>
-            </div>
-        </div>
-      )}
-
-      {showSemesterGroupModal && (
-        <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-            <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 space-y-4">
-                <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-lg dark:text-white">Pilih Kelompok (Semester)</h3>
-                    <button onClick={()=>setShowSemesterGroupModal(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full dark:text-white"><X size={18}/></button>
-                </div>
-                <div className="bg-gray-100 dark:bg-gray-900 p-3 rounded-xl flex items-center gap-2">
-                    <Search size={18} className="text-gray-400"/>
-                    <input type="text" autoFocus placeholder="Cari Kelompok..." value={semesterGroupSearchTerm} onChange={e=>setSemesterGroupSearchTerm(e.target.value)} className="bg-transparent w-full outline-none text-sm dark:text-white"/>
-                </div>
-                <div className="max-h-[50vh] overflow-y-auto space-y-1">
-                    {dynamicGroups.filter(g=>g.toLowerCase().includes(semesterGroupSearchTerm.toLowerCase())).map(g => (
-                        <button key={g} onClick={() => { setSemesterGroup(g); setShowSemesterGroupModal(false); }} className={`w-full p-4 rounded-xl text-left font-bold text-sm flex justify-between items-center ${semesterGroup === g ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30' : 'hover:bg-gray-50 dark:hover:bg-gray-700 dark:text-gray-300'}`}>
-                            {g} {semesterGroup === g && <Check size={16}/>}
-                        </button>
-                    ))}
-                </div>
-            </div>
-        </div>
-      )}
-
       {showHistoryGroupFilter && (
         <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
             <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 space-y-4">
                 <div className="flex justify-between items-center">
-                    <h3 className="font-bold text-lg dark:text-white">Filter Kelompok (Riwayat)</h3>
+                    <h3 className="font-bold text-lg dark:text-white">Pilih kelompok</h3>
                     <button onClick={()=>setShowHistoryGroupFilter(false)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-full dark:text-white"><X size={18}/></button>
                 </div>
                 <div className="bg-gray-100 dark:bg-gray-900 p-3 rounded-xl flex items-center gap-2">
