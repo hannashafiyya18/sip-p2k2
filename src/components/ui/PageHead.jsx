@@ -3,8 +3,8 @@ import { ArrowLeftIcon } from '@phosphor-icons/react';
 import BilahKepala from './BilahKepala';
 
 // Kepala halaman yang tidak punya panel kanan. Di HP: pita dongker yang menyatu dengan header.
-// Di laptop: BilahKepala selebar area kerja. `children` (mis. alur graduasi) hanya tampil di HP.
-export default function PageHead({ title, subtitle, fakta, actions, onBack, backLabel = 'Kembali', children }) {
+// Di laptop: BilahKepala selebar area kerja.
+export default function PageHead({ title, subtitle, fakta, actions, onBack, backLabel = 'Kembali' }) {
   const kembali = (kelas) => onBack && (
     <button type="button" onClick={onBack} aria-label={backLabel} className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition ${kelas}`}><ArrowLeftIcon size={20} /></button>
   );
@@ -18,7 +18,6 @@ export default function PageHead({ title, subtitle, fakta, actions, onBack, back
             {subtitle && <p className="text-[13px] font-medium text-dongker-200 mt-0.5 truncate">{subtitle}</p>}
           </div>
         </div>
-        {children}
       </section>
       <BilahKepala judul={title} fakta={fakta} className="hidden md:flex md:-mx-6 md:!mt-0">
         {kembali('order-first border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800')}

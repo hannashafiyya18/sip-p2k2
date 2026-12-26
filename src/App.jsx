@@ -1680,8 +1680,8 @@ export default function App() {
     user, handleLogin, handleLogout, perluCadangan,
     ketCadangan: umurCad === null ? 'Belum pernah dicadangkan' : `Terakhir ${umurCad} hari lalu`,
   };
-  // Input, Jurnal & Riwayat mengatur kepala dan tata letaknya sendiri (panel kanan di laptop).
-  const kepalaSendiri = ['input', 'jurnal', 'history'].includes(activeTab);
+  // Input, Jurnal, Riwayat & Graduasi mengatur kepala dan tata letaknya sendiri.
+  const kepalaSendiri = ['input', 'jurnal', 'history', 'graduasi'].includes(activeTab);
   const menuHp = <TombolMenu {...propsMenu} onTambahKpm={() => handleAddKPM()} />;
   const peringatanCloud = cloudOffline && (
     <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed">
@@ -1731,7 +1731,7 @@ export default function App() {
         )}
 
         {activeTab === 'graduasi' && (
-            <GraduasiTab
+            <GraduasiTab menu={menuHp} peringatan={peringatanCloud}
               cardColor={cardColor} textColor={textColor} filteredGraduationData={filteredGraduationData}
               handleCancelGraduation={handleCancelGraduation} handleUpdateGraduationStatus={handleUpdateGraduationStatus}
               generateGraduationLetter={generateGraduationLetter} isGeneratingPDF={isGeneratingPDF}

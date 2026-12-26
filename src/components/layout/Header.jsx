@@ -2,7 +2,7 @@ import React from 'react';
 import AppLogo from '../ui/AppLogo';
 
 // Header HP: pita dongker yang menyambung ke kepala halaman tiap tab (PageHead).
-// Di laptop header disembunyikan — navigasi pindah ke SideRail. Halaman Input, Jurnal & Riwayat
+// Di laptop header disembunyikan — navigasi pindah ke SideRail. Halaman Input, Jurnal, Riwayat & Graduasi
 // punya kepala sendiri sehingga header ini tidak dipasang di sana.
 export default function Header({ menu }) {
   return (
