@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronDown, Image as ImageIcon, Loader2, ScanLine } from 'lucide-react';
+import { CameraIcon, CaretDownIcon, CircleNotchIcon, ImageIcon, ScanIcon } from '@phosphor-icons/react';
 
 // Atribut `capture` hanya berfungsi di HP/tablet. Di laptop kedua pilihan akan membuka jendela
 // berkas yang sama, jadi di sana tombol langsung membuka pemilih berkas tanpa menu.
@@ -21,7 +21,7 @@ export default function ScanAbsenButton({ onScan, sibuk, terbuka, setTerbuka }) 
 
   const pilih = (ref) => { setTerbuka(false); ref.current?.click(); };
   const opsi = [
-    { ref: kameraRef, Icon: Camera, judul: 'Ambil foto', ket: 'Pakai kamera sekarang' },
+    { ref: kameraRef, Icon: CameraIcon, judul: 'Ambil foto', ket: 'Pakai kamera sekarang' },
     { ref: galeriRef, Icon: ImageIcon, judul: 'Pilih dari galeri', ket: 'Bisa lebih dari satu halaman' },
   ];
 
@@ -29,10 +29,10 @@ export default function ScanAbsenButton({ onScan, sibuk, terbuka, setTerbuka }) 
     <div className="relative">
       <button ref={tombolRef} type="button" disabled={sibuk} onClick={() => (pakaiMenu ? setTerbuka(!terbuka) : pilih(galeriRef))}
         aria-label="Scan absen dari foto lembar tanda tangan" title="Baca kehadiran dari foto lembar tanda tangan" aria-expanded={pakaiMenu ? terbuka : undefined}
-        className="h-12 px-3 sm:px-4 rounded-xl bg-dongker-50 text-dongker-600 hover:bg-dongker-100 dark:bg-dongker-900 dark:text-dongker-200 dark:hover:bg-dongker-800 font-bold text-sm flex items-center gap-1.5 whitespace-nowrap transition active:scale-95 disabled:opacity-50 disabled:pointer-events-none">
-        {sibuk ? <Loader2 size={18} className="animate-spin" /> : <ScanLine size={18} />}
+        className="h-[50px] xl:h-11 px-4 rounded-[14px] xl:rounded-xl bg-dongker-50 xl:bg-dongker-100 text-dongker-600 hover:bg-dongker-100 xl:hover:bg-dongker-200 dark:bg-dongker-900 dark:text-dongker-200 dark:hover:bg-dongker-800 font-bold text-sm flex items-center gap-1.5 whitespace-nowrap transition active:scale-95 disabled:opacity-50 disabled:pointer-events-none">
+        {sibuk ? <CircleNotchIcon size={20} className="animate-spin" /> : <ScanIcon size={20} />}
         <span>Scan<span className="hidden sm:inline"> absen</span></span>
-        {pakaiMenu && <ChevronDown size={15} className={`hidden sm:block transition-transform ${terbuka ? 'rotate-180' : ''}`} />}
+        {pakaiMenu && <CaretDownIcon size={15} className={`hidden sm:block transition-transform ${terbuka ? 'rotate-180' : ''}`} />}
       </button>
       <input ref={kameraRef} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Foto lembar absen dari kamera" onChange={onScan} />
       <input ref={galeriRef} type="file" accept="image/*" multiple className="hidden" aria-label="Foto lembar absen dari galeri" onChange={onScan} />
