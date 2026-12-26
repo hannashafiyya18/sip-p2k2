@@ -25,7 +25,7 @@ const Keterangan = ({ Icon, warna = 'text-gray-500 dark:text-gray-400', judul, c
  * Halaman "Data & cadangan": aksi yang menyangkut SELURUH data akun, bukan sesi hari ini.
  * `sibuk`: null | 'cadangan' | 'pulihkan' | 'hapus' — mengunci semua tombol selama satu aksi berjalan.
  */
-export default function DataCadanganTab({ jumlahKpm, jumlahRiwayat, cadanganTerakhir, sibuk, onCadangkan, onPilihBerkas, onPeriksaGanda, onHapusSemua }) {
+export default function DataCadanganTab({ jumlahKpm, jumlahRiwayat, cadanganTerakhir, sibuk, onCadangkan, onPilihBerkas, onPeriksaGanda, onHapusSemua, menu, peringatan }) {
   const berkasRef = useRef(null);
   const [bukaHapus, setBukaHapus] = useState(false);
   const [ketikan, setKetikan] = useState('');
@@ -46,8 +46,8 @@ export default function DataCadanganTab({ jumlahKpm, jumlahRiwayat, cadanganTera
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
-      <PageHead title="Data & cadangan" subtitle={`${jumlahKpm} KPM · ${jumlahRiwayat} sesi di Riwayat`} fakta={[[jumlahKpm, 'KPM'], [jumlahRiwayat, 'sesi di Riwayat']]} />
+    <div className="animate-in fade-in duration-300 space-y-6">
+      <PageHead title="Data & cadangan" subtitle={`${jumlahKpm} KPM · ${jumlahRiwayat} sesi di Riwayat`} fakta={[[jumlahKpm, 'KPM'], [jumlahRiwayat, 'sesi di Riwayat']]} menu={menu} peringatan={peringatan} />
 
       <div className="max-w-3xl space-y-6">
         <section aria-label="Status cadangan" className={`${kartu} ${!kosong && perluCadangan ? 'border-sakit-200 dark:border-sakit-800' : garis}`}>
